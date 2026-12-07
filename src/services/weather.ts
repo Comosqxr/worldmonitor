@@ -1,3 +1,4 @@
+import { isAndroidIndependent, getDirectSourceJson, NWS_URL } from './android-direct-sources';
 import { createCircuitBreaker, getCSSColor } from '@/utils';
 import { getHydratedData } from '@/services/bootstrap';
 import { toApiUrl } from '@/services/runtime';
@@ -68,7 +69,37 @@ export function mapAlert(a: BootstrapAlert): WeatherAlert {
   };
 }
 
+async function fetchDirectNwsAlerts(): Promise<WeatherAlert[]> {
+  const data = await getDirectSourceJson(NWS_URL) as {
+    features?: Array<{id?:string; properties?:Record<string,unknown>; geometry?:{type?:string;coordinates?:unknown}}>;
+  };
+  if (!Array.isArray(data.features)) throw new Error('Invalid NWS alert feed');
+  const alerts: WeatherAlert[] = [];
+  for (const f of data.features) {
+    const p=f.properties;
+    if(!p || typeof p.event!=='string' || typeof f.id!=='string') continue;
+    const onset=new Date(String(p.onset??p.effective??''));
+    const expires=new Date(String(p.expires??''));
+    if(!Number.isFinite(onset.getTime()) || !Number.isFinite(expires.getTime()) || expires.getTime()<=Date.now())continue;
+    const severity=['Extreme','Severe','Moderate','Minor'].includes(String(p.severity))
+      ? p.severity as WeatherAlert['severity'] : 'Unknown';
+    const raw=f.geometry?.type==='Polygon' && Array.isArray(f.geometry.coordinates)
+      ? f.geometry.coordinates[0] : [];
+    const coordinates: [number,number][] = Array.isArray(raw) ? raw.filter((point):point is [number,number] =>
+      Array.isArray(point)&&point.length>=2&&typeof point[0]==='number'&&typeof point[1]==='number'&&
+      Number.isFinite(point[0])&&Number.isFinite(point[1])&&Math.abs(point[0])<=180&&Math.abs(point[1])<=90
+    ).map(point=>[point[0],point[1]]) : [];
+    alerts.push({id:f.id,event:p.event,severity,headline:String(p.headline??p.event),
+      description:String(p.description??''),areaDesc:String(p.areaDesc??''),onset,expires,
+      coordinates,countryCode:'US',source:'NWS',issuedBy:'US National Weather Service',
+      ...(coordinates.length>=4?{geometryPrecision:'polygon' as const}:{}),
+      ...(f.id.startsWith('https://api.weather.gov/')?{sourceUrl:f.id}:{})});
+  }
+  return alerts;
+}
+
 export async function fetchWeatherAlerts(): Promise<WeatherAlert[]> {
+  if (isAndroidIndependent()) return fetchDirectNwsAlerts();
   return breaker.execute(async () => {
     const hydrated = getHydratedData('weatherAlerts') as { alerts?: BootstrapAlert[] } | undefined;
     if (hydrated?.alerts?.length) {
