@@ -83,15 +83,24 @@ async function fetchDirectNwsAlerts(): Promise<WeatherAlert[]> {
     if(!Number.isFinite(onset.getTime()) || !Number.isFinite(expires.getTime()) || expires.getTime()<=Date.now())continue;
     const severity=['Extreme','Severe','Moderate','Minor'].includes(String(p.severity))
       ? p.severity as WeatherAlert['severity'] : 'Unknown';
-    const raw=f.geometry?.type==='Polygon' && Array.isArray(f.geometry.coordinates)
-      ? f.geometry.coordinates[0] : [];
+    const geometry=f.geometry;
+    const raw=geometry?.type==='Polygon' && Array.isArray(geometry.coordinates)
+      ? geometry.coordinates[0]
+      : geometry?.type==='MultiPolygon' && Array.isArray(geometry.coordinates)
+        ? geometry.coordinates.map(p=>Array.isArray(p)?p[0]:null)
+            .filter((ring):ring is unknown[]=>Array.isArray(ring)).sort((a,b)=>b.length-a.length)[0]??[]
+        : [];
     const coordinates: [number,number][] = Array.isArray(raw) ? raw.filter((point):point is [number,number] =>
       Array.isArray(point)&&point.length>=2&&typeof point[0]==='number'&&typeof point[1]==='number'&&
       Number.isFinite(point[0])&&Number.isFinite(point[1])&&Math.abs(point[0])<=180&&Math.abs(point[1])<=90
     ).map(point=>[point[0],point[1]]) : [];
+    const ring=coordinates.length>=4?coordinates.slice(0,-1):[];
+    const centroid: [number,number]|undefined=ring.length
+      ? [ring.reduce((s,p)=>s+p[0],0)/ring.length,ring.reduce((s,p)=>s+p[1],0)/ring.length]
+      : undefined;
     alerts.push({id:f.id,event:p.event,severity,headline:String(p.headline??p.event),
       description:String(p.description??''),areaDesc:String(p.areaDesc??''),onset,expires,
-      coordinates,countryCode:'US',source:'NWS',issuedBy:'US National Weather Service',
+      coordinates,centroid,countryCode:'US',source:'NWS',issuedBy:'US National Weather Service',
       ...(coordinates.length>=4?{geometryPrecision:'polygon' as const}:{}),
       ...(f.id.startsWith('https://api.weather.gov/')?{sourceUrl:f.id}:{})});
   }

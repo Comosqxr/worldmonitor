@@ -1,3 +1,4 @@
+import { isAndroidIndependent, getDirectSourceJson, USGS_URL } from './android-direct-sources';
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import type { Earthquake as ProtoEarthquake, ListEarthquakesResponse } from '@/generated/client/worldmonitor/seismology/v1/service_client';
 import { createCircuitBreaker } from '@/utils/circuit-breaker';
@@ -35,12 +36,7 @@ type UsgsFeature = {
 };
 
 async function fetchDirectUsgsEarthquakes(): Promise<ListEarthquakesResponse> {
-  const response = await fetch(USGS_PUBLIC_FEED, {
-    credentials: 'omit',
-    signal: AbortSignal.timeout(EARTHQUAKE_REQUEST_TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error('USGS earthquake feed HTTP ' + response.status);
-  const payload = await response.json() as { features?: UsgsFeature[] };
+  const payload = await getDirectSourceJson(USGS_URL) as { features?: UsgsFeature[] };
   if (!Array.isArray(payload.features)) throw new Error('Invalid USGS earthquake feed');
   const earthquakes: Earthquake[] = [];
   for (const feature of payload.features) {
@@ -64,12 +60,7 @@ async function fetchDirectUsgsEarthquakes(): Promise<ListEarthquakesResponse> {
 }
 
 export async function fetchEarthquakes(): Promise<Earthquake[]> {
-  if (typeof location !== 'undefined' && location.hostname === 'wm-local.invalid') {
-    const result = await breaker.execute(fetchDirectUsgsEarthquakes, emptyFallback, {
-      shouldCache: r => r.earthquakes.length > 0, staleRefreshMode: 'await',
-    });
-    return result.earthquakes as Earthquake[];
-  }
+  if (isAndroidIndependent()) return (await fetchDirectUsgsEarthquakes()).earthquakes as Earthquake[];
   const hydrated = getHydratedData('earthquakes') as ListEarthquakesResponse | undefined;
   if (hydrated?.earthquakes?.length) {
     breaker.recordSuccess(hydrated);

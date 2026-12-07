@@ -1,3 +1,4 @@
+import { isAndroidIndependent, getDirectSourceJson, EONET_URL } from './android-direct-sources';
 import type { NaturalEvent, NaturalEventCategory } from '@/types';
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import { NATURAL_EVENT_CATEGORIES } from '@/types';
@@ -81,6 +82,29 @@ export function toNaturalEvent(e: NaturalMapEvent): NaturalEvent {
 }
 
 export async function fetchNaturalEvents(_days = 30): Promise<NaturalEvent[]> {
+  if (isAndroidIndependent()) {
+    const data=await getDirectSourceJson(EONET_URL) as {events?:Array<{
+      id:string;title:string;description?:string;closed?:string|null;
+      categories?:Array<{id:string;title:string}>;sources?:Array<{id:string;url:string}>;
+      geometry?:Array<{date:string;type:string;coordinates:unknown;magnitudeValue?:number;magnitudeUnit?:string}>;
+    }>};
+    if(!Array.isArray(data.events))throw new Error('Invalid NASA EONET response');
+    const events:NaturalEvent[]=[];
+    for(const e of data.events){
+      if(typeof e?.id!=='string'||typeof e.title!=='string')continue;
+      const cat=e.categories?.[0];
+      const g=e.geometry?.filter(g=>g.type==='Point'&&Array.isArray(g.coordinates)).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date))[0];
+      if(!cat||!g||!Array.isArray(g.coordinates))continue;
+      const [lon,lat]=g.coordinates;
+      const date=new Date(g.date);
+      if(typeof lat!=='number'||typeof lon!=='number'||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||!Number.isFinite(date.getTime()))continue;
+      const url=e.sources?.find(s=>typeof s.url==='string'&&s.url.startsWith('https://'))?.url;
+      events.push({id:e.id,title:e.title,description:e.description,category:normalizeNaturalCategory(cat.id),
+        categoryTitle:cat.title,lat,lon,date,closed:!!e.closed,sourceName:'NASA EONET',sourceUrl:url,
+        magnitude:g.magnitudeValue??undefined,magnitudeUnit:g.magnitudeUnit??undefined});
+    }
+    return events;
+  }
   const hydrated = getHydratedData('naturalEvents') as ListNaturalEventsResponse | undefined;
   if (hydrated?.events?.length) {
     breaker.recordSuccess(hydrated);
