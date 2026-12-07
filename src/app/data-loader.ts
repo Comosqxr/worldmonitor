@@ -1,3 +1,4 @@
+import { isAndroidIndependent, loadAndroidNews } from '@/services/android-direct-sources';
 import type { AppContext, AppModule } from '@/app/app-context';
 import { enqueueSentryCall } from '@/bootstrap/sentry-defer';
 import { isAnalyticsHost, track } from '@/services/analytics';
@@ -834,6 +835,7 @@ export class DataLoaderManager implements AppModule {
   private async tryFetchDigest(
     firstFailure: { error: unknown; deadlineExpired: boolean } | null = null,
   ): Promise<SelectedNewsDigest | null> {
+    if (isAndroidIndependent()) return null;
     const now = Date.now();
     // Capture request and persistence scope together. Sampling the language again
     // after the response would let an old-language request populate the new
@@ -1954,6 +1956,23 @@ export class DataLoaderManager implements AppModule {
         return [];
       }
       const enabledNames = new Set(enabledFeeds.map(f => f.name));
+      if (isAndroidIndependent()) {
+        if (options.digestPending) return [];
+        const direct = await loadAndroidNews(category, enabledNames);
+        if (!this.isCurrentNewsLoad(generation)) return [];
+        const failed = direct.succeeded === 0;
+        const items = failed ? this.getStaleNewsItems(category).filter(i => enabledNames.has(i.source)) : direct.items;
+        recordSelectedFreshness(failed && items.length > 0);
+        this.setNewsRefreshDegraded(category, failed || direct.succeeded < direct.attempted);
+        this.renderNewsForCategory(category, items);
+        if (failed && !items.length) panel?.showError(direct.attempted ? 'Direct publishers unavailable' : 'No independent feed configured');
+        this.ctx.statusPanel?.updateFeed(category.charAt(0).toUpperCase() + category.slice(1), {
+          status: failed ? 'error' : 'ok',
+          itemCount: items.length,
+          ...(failed ? { errorMessage: 'Direct news unavailable' } : {}),
+        });
+        return items;
+      }
 
       // Digest branch: server already aggregated feeds — map proto items to client types
       if (digest?.categories && category in digest.categories) {
