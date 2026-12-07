@@ -1,0 +1,14 @@
+name: Android branch runner probe
+on:
+  push:
+    branches: [android-local-build]
+    paths: ['.github/workflows/android-runner-probe.yml']
+permissions:
+  contents: read
+jobs:
+  runner-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify runner starts
+        run: echo "GitHub-hosted runner started successfully"
