@@ -1,0 +1,160 @@
+/**
+ * Unofficial independent Android data sources. Fixed, public HTTPS endpoints
+ * only; never send credentials, spoof a website identity, or retry a denial.
+ * The native bridge is used explicitly, not as a global fetch replacement.
+ */
+import type { NewsItem } from '@/types';
+import { nativePublicResponse } from './android-public-data';
+
+export const USGS_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson';
+export const NWS_URL = 'https://api.weather.gov/alerts/active';
+export const EONET_URL = 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=30&limit=200';
+
+export const ANDROID_NEWS_FEEDS: Record<string, readonly {name: string; url: string}[]> = {
+  politics: [
+    {name:'BBC World',url:'https://feeds.bbci.co.uk/news/world/rss.xml'},
+    {name:'Guardian World',url:'https://www.theguardian.com/world/rss'},
+    {name:'NPR World',url:'https://feeds.npr.org/1004/rss.xml'},
+  ],
+  us: [
+    {name:'NPR News',url:'https://feeds.npr.org/1001/rss.xml'},
+    {name:'PBS NewsHour',url:'https://www.pbs.org/newshour/feeds/rss/headlines'},
+    {name:'CBC News',url:'https://www.cbc.ca/webfeed/rss/rss-world'},
+  ],
+  europe: [{name:'DW News',url:'https://rss.dw.com/xml/rss-en-all'}],
+  middleeast: [
+    {name:'BBC Middle East',url:'https://feeds.bbci.co.uk/news/world/middle_east/rss.xml'},
+    {name:'Al Jazeera',url:'https://www.aljazeera.com/xml/rss/all.xml'},
+    {name:'Guardian ME',url:'https://www.theguardian.com/world/middleeast/rss'},
+  ],
+  africa: [
+    {name:'Guardian Africa',url:'https://www.theguardian.com/world/africa/rss'},
+    {name:'BBC Africa',url:'https://feeds.bbci.co.uk/news/world/africa/rss.xml'},
+  ],
+  latam: [
+    {name:'BBC Latin America',url:'https://feeds.bbci.co.uk/news/world/latin_america/rss.xml'},
+    {name:'Guardian Americas',url:'https://www.theguardian.com/world/americas/rss'},
+  ],
+  asia: [
+    {name:'BBC Asia',url:'https://feeds.bbci.co.uk/news/world/asia/rss.xml'},
+    {name:'Guardian Australia',url:'https://www.theguardian.com/australia-news/rss'},
+  ],
+  tech: [
+    {name:'Hacker News',url:'https://hnrss.org/frontpage'},
+    {name:'Ars Technica',url:'https://feeds.arstechnica.com/arstechnica/technology-lab'},
+  ],
+  finance: [
+    {name:'CNBC',url:'https://www.cnbc.com/id/100003114/device/rss/rss.html'},
+    {name:'Financial Times',url:'https://www.ft.com/rss/home'},
+  ],
+  science: [
+    {name:'BBC Science',url:'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml'},
+    {name:'Guardian Science',url:'https://www.theguardian.com/science/rss'},
+  ],
+};
+const rssUrls = new Set(Object.values(ANDROID_NEWS_FEEDS).flat().map(f => f.url));
+const directUrls = new Set([USGS_URL,NWS_URL,EONET_URL,...rssUrls]);
+
+export function isAndroidIndependent(): boolean {
+  return typeof location !== 'undefined' && location.origin === 'https://wm-local.invalid';
+}
+
+export function isDirectSourceUrl(url: string): boolean {
+  return directUrls.has(url);
+}
+
+type NativeResult = Parameters<typeof nativePublicResponse>[0];
+type NativeBridge = { nativePromise?: (plugin: string, method: string, options: Record<string, unknown>) => Promise<NativeResult> };
+
+const cache = new Map<string,{ expires:number; promise:Promise<string> }>();
+const waiting: Array<() => void> = [];
+let active = 0;
+async function acquire(): Promise<void> {
+  if (active < 4) { active++; return; }
+  await new Promise<void>(resolve => waiting.push(resolve));
+}
+function release(): void {
+  const next = waiting.shift();
+  if (next) next(); else active--;
+}
+
+async function fetchText(url: string): Promise<string> {
+  await acquire();
+  try {
+    const rss = rssUrls.has(url);
+    const accept = rss ? 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1'
+      : url === NWS_URL ? 'application/geo+json' : 'application/json';
+    const cap = typeof window === 'undefined' ? undefined : (window as unknown as {Capacitor?:NativeBridge}).Capacitor;
+    let response: Response;
+    if (isAndroidIndependent() && typeof cap?.nativePromise === 'function') {
+      const result = await cap.nativePromise('CapacitorHttp','get',{
+        url, headers:{Accept:accept,'User-Agent':'WorldMonitor-Android-Independent/1.0 (personal-use dashboard)'},
+        responseType:'text', connectTimeout:8000, readTimeout:12000, disableRedirects:true,
+      });
+      response = nativePublicResponse(result);
+    } else {
+      response = await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+        headers:{Accept:accept},signal:AbortSignal.timeout(15000)});
+    }
+    if (!response.ok) throw new Error('Source HTTP '+response.status);
+    const text = await response.text();
+    if (text.length > 12_000_000) throw new Error('Source response too large');
+    if (!text.trim()) throw new Error('Source returned no body');
+    return text;
+  } finally { release(); }
+}
+
+// Dedupe concurrent requests and avoid polling publishers on every panel mount.
+// Failed requests expire quickly, but are never labelled fresh or successful.
+export async function getDirectSourceText(url: string): Promise<string> {
+  if (!directUrls.has(url)) throw new Error('Unregistered independent source');
+  const now=Date.now();
+  const cached=cache.get(url);
+  if (cached && cached.expires > now) return cached.promise;
+  const ttl=rssUrls.has(url)?10*60_000:5*60_000;
+  const entry={expires:now+ttl,promise:fetchText(url)};
+  cache.set(url,entry);
+  void entry.promise.catch(()=>{if(cache.get(url)===entry) entry.expires=Date.now()+60_000;});
+  return entry.promise;
+}
+export async function getDirectSourceJson(url: string): Promise<unknown> {
+  return JSON.parse(await getDirectSourceText(url));
+}
+
+export function parseAndroidRss(text: string, source: string): NewsItem[] {
+  const doc=new DOMParser().parseFromString(text,'text/xml');
+  if(doc.querySelector('parsererror') || !['rss','feed','RDF'].includes(doc.documentElement.localName))
+    throw new Error('Invalid RSS/Atom response');
+  const rows=Array.from(doc.querySelectorAll('item, entry')).slice(0,25);
+  const result:NewsItem[]=[];
+  for(const row of rows){
+    const title=(row.querySelector('title')?.textContent??'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,500);
+    const link=(row.querySelector('link[rel="alternate"]')?.getAttribute('href') ??
+      row.querySelector('link[href]')?.getAttribute('href') ?? row.querySelector('link')?.textContent ?? '').trim();
+    let safeLink:URL;
+    try {safeLink=new URL(link);}catch{continue;}
+    if(!title||safeLink.protocol!=='https:'||safeLink.username||safeLink.password)continue;
+    const rawDate=row.querySelector('pubDate, published, updated')?.textContent ??
+      row.getElementsByTagName('dc:date')[0]?.textContent ?? '';
+    const timestamp=Date.parse(rawDate);
+    const valid=Number.isFinite(timestamp)&&timestamp>0&&timestamp<=Date.now()+3600_000;
+    result.push({source,title,link:safeLink.href,pubDate:new Date(valid?timestamp:0),
+      pubDateMissing:!valid,isAlert:false,credibilityUnassessed:true});
+  }
+  return result;
+}
+export async function loadAndroidNews(category:string,enabled:ReadonlySet<string>):Promise<{
+  items:NewsItem[]; attempted:number; succeeded:number;
+}>{
+  const feeds=(ANDROID_NEWS_FEEDS[category]??[]).filter(f=>enabled.has(f.name));
+  const results=await Promise.allSettled(feeds.map(async f=>parseAndroidRss(await getDirectSourceText(f.url),f.name)));
+  const items=new Map<string,NewsItem>();
+  let succeeded=0;
+  for(const r of results){
+    if(r.status==='rejected')continue;
+    succeeded++;
+    for(const item of r.value)if(!items.has(item.link))items.set(item.link,item);
+  }
+  return {items:[...items.values()].sort((a,b)=>b.pubDate.getTime()-a.pubDate.getTime()).slice(0,40),
+    attempted:feeds.length,succeeded};
+}
