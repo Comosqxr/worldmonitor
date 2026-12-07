@@ -1,3 +1,5 @@
+import { ANDROID_NEWS_FEEDS, isAndroidIndependent } from '@/services/android-direct-sources';
+import { readAndroidNewsOutcome, applyAndroidNewsOutcome } from '@/services/android-news-outcome';
 import { readChunkModule } from '@/bootstrap/chunk-reload';
 import { fillDeferredHeadlines } from '@/bootstrap/shell-headlines';
 import { FIRST_HEADLINES_CATEGORY, primedFirstHeadlines } from '@/services/first-headlines-prefetch';
@@ -3828,11 +3830,17 @@ export class PanelLayoutManager implements AppModule {
       // 20-minute refresh (#5376). `renderNews([])` is what shows the empty state.
       const existingItems = this.ctx.newsByCategory[categoryKey] ?? this.firstHeadlinesPreviewItems(categoryKey);
       if (existingItems) {
-        const filteredItems = this.filterItemsByTimeRange(existingItems);
-        if (filteredItems.length === 0 && existingItems.length > 0) {
-          panel.renderFilteredEmpty(`No items in ${this.getTimeRangeLabel()}`);
-        } else {
-          panel.renderNews(filteredItems);
+        const outcome=isAndroidIndependent()?readAndroidNewsOutcome(this.ctx.newsByCategory,categoryKey):undefined;
+        if(outcome)applyAndroidNewsOutcome(panel.getElement(),categoryKey,outcome);
+        if(outcome?.error&&!existingItems.length){
+          panel.showError(outcome.error);
+        }else{
+          const filteredItems=this.filterItemsByTimeRange(existingItems);
+          if(filteredItems.length===0&&existingItems.length>0){
+            panel.renderFilteredEmpty(`No items in ${this.getTimeRangeLabel()}`);
+          }else{
+            panel.renderNews(filteredItems);
+          }
         }
       }
       return panel;
@@ -3859,6 +3867,13 @@ export class PanelLayoutManager implements AppModule {
   private shouldMountPanelImmediately(key: string): boolean {
     const config = this.ctx.panelSettings[key];
     if (!config?.enabled) return false;
+    // Independent Android has a small curated set of enabled news panels.
+    // Mount these at startup so fetched regional headlines don't sit behind
+    // unmounted mobile shells. Other panels keep upstream lazy mounting.
+    if(isAndroidIndependent()&&Object.prototype.hasOwnProperty.call(ANDROID_NEWS_FEEDS,key)){
+      this.initiallyMountedEnabledPanelCount+=1;
+      return true;
+    }
     if (shouldDeferInitialPanelMount({
       enabled: config.enabled,
       mountedEnabledCount: this.initiallyMountedEnabledPanelCount,

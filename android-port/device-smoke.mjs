@@ -39,27 +39,34 @@ try{
     if(reply.error||reply.result?.exceptionDetails)throw Error(JSON.stringify(reply.error??reply.result.exceptionDetails));
     return reply.result.result.value;
   }
-  const expected=['politics','us','europe','middleeast','africa','latam','asia'];
+  const expected=['politics','us','europe','middleeast','africa','latam','asia','tech','finance','science'];
   let state;
-  for(let i=0;i<75;i++){
+  for(let i=0;i<100;i++){
     state=await evaluate(`JSON.stringify({
       origin:location.origin,
       bridge:typeof window.Capacitor?.nativePromise,
-      livePanel:!!document.querySelector('[data-panel="live-news"]'),
-      news:Array.from(document.querySelectorAll('[data-android-news-category]')).map(p=>({
-        category:p.dataset.androidNewsCategory,count:Number(p.dataset.androidNewsCount),status:p.dataset.androidNewsStatus,
-        rendered:p.querySelectorAll('.item[data-news-id]:not(.item-render-error)').length,
-        text:p.innerText.slice(0,150)
-      }))
+      livePanel:!!document.querySelector('[data-panel="live-news"]:not([data-deferred-panel])'),
+      news:${JSON.stringify(expected)}.map(category=>{
+        const p=document.querySelector('[data-android-news-category="'+category+'"]')||document.querySelector('[data-panel="'+category+'"]');
+        return {category,present:!!p,deferred:!!p?.hasAttribute('data-deferred-panel'),
+          count:Number(p?.dataset.androidNewsCount||0),status:p?.dataset.androidNewsStatus||'not-loaded',
+          error:p?.dataset.androidNewsError||'',
+          rendered:p?.querySelectorAll('.item[data-news-id]:not(.item-render-error)').length||0,
+          text:p?.innerText.slice(0,200)||''};
+      })
     })`).then(JSON.parse);
     console.log(JSON.stringify(state));
-    if(expected.every(category=>state.news.some(p=>p.category===category&&p.status==='loaded'&&p.count>0&&p.rendered>0))&&state.livePanel)break;
-    if(i%5===0)await evaluate(`(()=>{const panels=Array.from(document.querySelectorAll('[data-panel]'));if(panels.length)panels[(Math.floor(${i}/5)*4)%panels.length].scrollIntoView();return true;})()`);
+    const missing=expected.filter(category=>!state.news.some(p=>p.category===category&&p.status==='loaded'&&p.count>0&&p.rendered>0));
+    if(!missing.length&&state.livePanel)break;
+    if(i%3===0){
+      const next=missing.length?missing[Math.floor(i/3)%missing.length]:'live-news';
+      await evaluate(`(()=>{const p=document.querySelector('[data-panel="'+${JSON.stringify(next)}+'"]');if(p)p.scrollIntoView({block:'center',behavior:'instant'});return !!p;})()`);
+    }
     await delay(2000);
   }
   for(const category of expected)assert(state.news.some(p=>p.category===category&&p.status==='loaded'&&p.rendered>0),'No rendered Android headlines for '+category);
   assert(state.livePanel,'Live News panel is missing from Android layout');
-  console.log('Android installed-app smoke: all seven regional panels rendered articles; Live News panel present. Stream playback not verified.');
+  console.log('Android installed-app smoke: all ten configured news panels rendered articles; Live News panel present. Stream playback not verified.');
 }finally{
   ws?.close();
   try{adb('forward','--remove','tcp:9222');}catch{}

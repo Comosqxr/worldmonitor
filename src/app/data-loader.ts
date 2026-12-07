@@ -1,3 +1,4 @@
+import { recordAndroidNewsOutcome, readAndroidNewsOutcome, applyAndroidNewsOutcome } from '@/services/android-news-outcome';
 import { ANDROID_NEWS_FEEDS, isAndroidIndependent, loadAndroidNews, selectAndroidNewsNames } from '@/services/android-direct-sources';
 import type { AppContext, AppModule } from '@/app/app-context';
 import { enqueueSentryCall } from '@/bootstrap/sentry-defer';
@@ -398,7 +399,6 @@ export class DataLoaderManager implements AppModule {
   private ctx: AppContext;
   private callbacks: DataLoaderCallbacks;
 
-  private androidNewsErrors = new Map<string,string>();
   private mapFlashCache: Map<string, number> = new Map();
   private readonly MAP_FLASH_COOLDOWN_MS = 10 * 60 * 1000;
   private outageAuxGeneration = 0;
@@ -1895,8 +1895,11 @@ export class DataLoaderManager implements AppModule {
 
     const panel = this.ctx.newsPanels[category];
     if (!panel) return;
-    const directError=isAndroidIndependent()?this.androidNewsErrors.get(category):undefined;
-    if(!items.length&&directError){panel.showError(directError);return;}
+    const outcome=isAndroidIndependent()?readAndroidNewsOutcome(this.ctx.newsByCategory,category):undefined;
+    if(outcome){
+      applyAndroidNewsOutcome(panel.getElement(),category,outcome);
+      if(!items.length&&outcome.error){panel.showError(outcome.error);return;}
+    }
     if (filteredItems.length === 0 && items.length > 0) {
       panel.renderFilteredEmpty(`No items in ${this.getTimeRangeLabel()}`);
       return;
@@ -1954,18 +1957,12 @@ export class DataLoaderManager implements AppModule {
         const error=failed?(!ANDROID_NEWS_FEEDS[category]?.length?'No independent provider for this panel':
           !names.size?'All direct publishers disabled in Sources':
           direct.failures.slice(0,2).join(' | ')||'No usable headlines from direct publishers'):'';
-        if(error)this.androidNewsErrors.set(category,error);else this.androidNewsErrors.delete(category);
+        recordAndroidNewsOutcome(this.ctx.newsByCategory,category,{
+          count:items.length,status:failed?(items.length?'stale':'unavailable'):'loaded',error
+        });
         recordSelectedFreshness(failed&&items.length>0);
         this.setNewsRefreshDegraded(category,failed||direct.succeeded<direct.attempted);
         this.renderNewsForCategory(category,items);
-        // The count here is from the actual Android loader, not a separate
-        // HTTP probe. Device smoke tests inspect it together with the DOM.
-        if(panel){
-          const element=panel.getElement();
-          element.dataset.androidNewsCategory=category;
-          element.dataset.androidNewsCount=String(items.length);
-          element.dataset.androidNewsStatus=failed?'unavailable':'loaded';
-        }
         this.ctx.statusPanel?.updateFeed(category.charAt(0).toUpperCase()+category.slice(1),{
           status:failed?'error':'ok',itemCount:items.length,...(failed?{errorMessage:error}:{})
         });

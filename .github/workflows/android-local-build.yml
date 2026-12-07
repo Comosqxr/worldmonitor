@@ -2,7 +2,7 @@ name: Android bundled dashboard (test)
 on:
   push:
     branches: [android-local-build]
-    paths: ['.github/workflows/android-local-build.yml', 'android-port/**', 'src/services/android-*.ts', 'src/services/earthquakes.ts', 'src/services/weather.ts', 'src/services/eonet.ts', 'src/app/data-loader.ts', 'src/config/feeds-meta.ts', 'src/config/panels.ts', 'src/components/LiveNewsPanel.ts', 'src/App.ts']
+    paths: ['.github/workflows/android-local-build.yml', 'android-port/**', 'src/services/android-*.ts', 'src/services/earthquakes.ts', 'src/services/weather.ts', 'src/services/eonet.ts', 'src/app/data-loader.ts', 'src/app/panel-layout.ts', 'src/config/feeds-meta.ts', 'src/config/panels.ts', 'src/components/LiveNewsPanel.ts', 'src/App.ts']
   workflow_dispatch:
 permissions:
   contents: read
@@ -286,9 +286,6 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -verbose
-          pre-emulator-launch-script: |
-            "$ANDROID_HOME/emulator/emulator" -version
-            "$ANDROID_HOME/emulator/emulator" -accel-check
           script: bash android-port/run-device-smoke.sh
       - name: Collect runner diagnostics without waiting for absent devices
         if: always()
