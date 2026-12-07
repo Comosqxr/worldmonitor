@@ -96,9 +96,15 @@ jobs:
           }
           JAVA
           ! grep -E 'POST_NOTIFICATIONS|FOREGROUND_SERVICE|ACCESS_BACKGROUND_LOCATION' android/app/src/main/AndroidManifest.xml
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Compile and verify test APK
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          command -v sdkmanager
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           cd "$RUNNER_TEMP/wm-android/android"
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
