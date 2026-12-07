@@ -2,7 +2,7 @@ name: Android bundled dashboard (test)
 on:
   push:
     branches: [android-local-build]
-    paths: ['.github/workflows/android-local-build.yml', 'android-port/**']
+    paths: ['.github/workflows/android-local-build.yml', 'android-port/**', 'src/services/android-*.ts', 'src/services/earthquakes.ts', 'src/services/weather.ts', 'src/services/eonet.ts']
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,42 +37,50 @@ jobs:
           npm run build:openapi
           npm run build:agent-skills
           npm run security:vite-env-secrets -- --strict-local
-      - name: Disable web service worker and background timers
+      - name: Verify independent feed parsing
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('src/main.ts')
-          s = p.read_text()
-          old = 'if (!isDesktopRuntime() && swContainer) {'
-          assert old in s, 'Review upstream service-worker guard before building'
-          s = s.replace(old, 'if (!isDesktopRuntime() && swContainer && location.hostname !== "wm-local.invalid") {', 1)
-          marker = 'installFetchFailureAttribution();'
-          assert marker in s
-          s = "import { installAndroidPublicDataTransport } from './services/android-public-data';\n" + s.replace(marker, 'installAndroidPublicDataTransport();\n' + marker, 1)
-          p.write_text(s)
-          PY
-      - name: Check anonymous public data availability
+          node --import tsx --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { JSDOM } from 'jsdom';
+          globalThis.DOMParser = new JSDOM('').window.DOMParser;
+          const {parseAndroidRss} = await import('./src/services/android-direct-sources.ts');
+          const xml = '<rss version="2.0"><channel><item><title>Test headline</title><link>https://example.org/article</link><pubDate>Mon, 01 Jan 2024 12:00:00 GMT</pubDate></item><item><title>Bad link</title><link>javascript:alert(1)</link></item></channel></rss>';
+          const rows = parseAndroidRss(xml,'Test');
+          assert.equal(rows.length,1);
+          assert.equal(rows[0].title,'Test headline');
+          assert.equal(rows[0].pubDateMissing,false);
+          assert.throws(()=>parseAndroidRss('<html>Denied</html>','Test'));
+          console.log('RSS parser and unsafe-link rejection passed');
+          JS
+      - name: Check direct public data availability
         run: |
+          set -o pipefail
           mkdir -p android-output
-          node --input-type=module <<'JS' | tee android-output/public-data-check.txt
-          const base = 'https://api.worldmonitor.app';
-          const paths = [
-            '/api/bootstrap?tier=fast&public=1',
-            '/api/bootstrap?tier=slow&public=1',
-            '/api/news/v1/list-feed-digest?variant=full&lang=en&public=1'
+          node --import tsx --input-type=module <<'JS' | tee android-output/public-data-check.txt
+          import { JSDOM } from 'jsdom';
+          globalThis.DOMParser = new JSDOM('').window.DOMParser;
+          const {ANDROID_NEWS_FEEDS,USGS_URL,NWS_URL,EONET_URL,parseAndroidRss} = await import('./src/services/android-direct-sources.ts');
+          const sources = [
+            ...ANDROID_NEWS_FEEDS.politics.map(f=>({name:f.name,url:f.url,kind:'rss'})),
+            {name:'USGS',url:USGS_URL,kind:'features'},
+            {name:'NASA EONET',url:EONET_URL,kind:'events'},
+            {name:'US NWS',url:NWS_URL,kind:'features'}
           ];
-          for (const path of paths) {
+          const checks=await Promise.all(sources.map(async s=>{
             try {
-              const response = await fetch(base + path, {headers: {Accept:'application/json'}, redirect:'manual', signal:AbortSignal.timeout(20000)});
-              const payload = await response.json();
-              const keys = Object.keys(payload.data ?? payload);
-              console.log(path, 'HTTP', response.status, 'response keys:', keys.length, keys.slice(0,12).join(', '));
-              if (!response.ok || !keys.length) process.exitCode = 1;
-            } catch (e) {
-              console.log(path, 'FAILED', e.message);
-              process.exitCode = 1;
-            }
-          }
+              const response=await fetch(s.url,{headers:{'User-Agent':'WorldMonitor-Android-Independent/1.0 (personal-use dashboard)',Accept:s.kind==='rss'?'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1':s.name==='US NWS'?'application/geo+json':'application/json'},redirect:'manual',signal:AbortSignal.timeout(20000)});
+              if(!response.ok)throw Error('HTTP '+response.status);
+              const rows=s.kind==='rss'?parseAndroidRss(await response.text(),s.name):(await response.json())[s.kind];
+              if(!Array.isArray(rows))throw Error('Invalid response shape');
+              if(s.kind==='rss'&&!rows.length)throw Error('No usable headlines');
+              console.log(s.name+': PASS HTTP '+response.status+' records='+rows.length);
+              return true;
+            }catch(e){console.log(s.name+': FAIL '+e.message);return false;}
+          }));
+          const passed=checks.filter(Boolean).length;
+          console.log('Independent providers passed: '+passed+'/'+checks.length);
+          if(!passed)process.exitCode=1;
+          if(passed<checks.length)console.log('PARTIAL COVERAGE: failed providers remain unavailable; device testing still required.');
           JS
       - name: Compile original dashboard
         run: |
@@ -93,8 +101,8 @@ jobs:
           cp "$GITHUB_WORKSPACE/LICENSE" www/UPSTREAM-LICENSE.txt
           cat > capacitor.config.json <<'JSON'
           {
-            "appId": "org.wmcommunity.android.experimental",
-            "appName": "World Monitor (Unofficial)",
+            "appId": "org.wmcommunity.android.independent",
+            "appName": "World Monitor Independent",
             "webDir": "www",
             "loggingBehavior": "none",
             "server": {"hostname": "wm-local.invalid", "androidScheme": "https", "cleartext": false}
@@ -102,8 +110,8 @@ jobs:
           JSON
           npx --no-install cap add android
           npx --no-install cap sync android
-          cat > android/app/src/main/java/org/wmcommunity/android/experimental/MainActivity.java <<'JAVA'
-          package org.wmcommunity.android.experimental;
+          cat > android/app/src/main/java/org/wmcommunity/android/independent/MainActivity.java <<'JAVA'
+          package org.wmcommunity.android.independent;
           import com.getcapacitor.BridgeActivity;
           public class MainActivity extends BridgeActivity {
               @Override public void onResume() {
@@ -158,7 +166,8 @@ jobs:
           Unofficial experimental Android build from the corresponding source commit.
           Local dashboard assets; internet required for live feeds. The backend is NOT
           ported. API authentication, origin policy, quotas and paid access still apply.
-          Public anonymous GET feeds use the scoped native network adapter.
+          Selected RSS, USGS, NASA EONET and US NWS feeds are fetched directly.
+          Other original panels may remain unavailable. No hosted API bypass is attempted.
           No credentials are included; restricted feeds remain subject to provider access.
           See public-data-check.txt for CI network checks; device functionality is unverified.
           No native push or background service is added. The APK is debug signed.
