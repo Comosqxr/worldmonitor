@@ -1,3 +1,4 @@
+import { androidDirectNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
 import countryCoverageOptIns from '../../shared/country-news-opt-ins.json';
 import publisherDirectOptIns from '../../shared/publisher-direct-opt-ins.json';
 import { SITE_VARIANT } from './variant';
@@ -666,6 +667,7 @@ export function getLocaleBoostedSources(locale: string): Set<string> {
 
 export function computeDefaultDisabledSources(locale?: string): string[] {
   const enabled = getAllDefaultEnabledSources();
+  if(isAndroidIndependent())for(const name of androidDirectNewsNames())enabled.add(name);
   if (locale) {
     for (const name of getLocaleBoostedSources(locale)) enabled.add(name);
   }

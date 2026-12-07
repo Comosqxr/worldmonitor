@@ -1,4 +1,4 @@
-import { isAndroidIndependent } from '@/services/android-direct-sources';
+import { androidDirectNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
 import type { Monitor, PanelConfig, MapLayers } from '@/types';
 import { WEB_APP_ORIGIN } from '@/config/web-origin';
 import {
@@ -1778,6 +1778,25 @@ export class App {
       }
     }
 
+    // Repair the first independent APK's inherited desktop source defaults.
+    // Only direct public publishers and the Live News panel are restored once;
+    // other saved settings and all entitlement gates remain unchanged.
+    if(isAndroidIndependent() && !safeStorageGet('wm-android-news-repair-v1')){
+      const previous=sessionDisabledSources??loadFromStorage<string[]>(STORAGE_KEYS.disabledFeeds,[]);
+      const names=androidDirectNewsNames();
+      const repaired=previous.filter(name=>!names.has(name));
+      if(sessionDisabledSources!==undefined){
+        sessionDisabledSources=repaired;
+        for(const name of previous)if(names.has(name))sessionSourceEdits.set(name,false);
+      }
+      const saved=saveToStorage(STORAGE_KEYS.disabledFeeds,repaired);
+      if(panelSettings['live-news']){
+        panelSettings['live-news']={...panelSettings['live-news'],enabled:true};
+      }
+      const panelsSaved=saveToStorage(STORAGE_KEYS.panels,panelSettings);
+      if(saved&&panelsSaved)safeStorageSetChecked('wm-android-news-repair-v1','done');
+      if(!saved)sessionDisabledSources=repaired;
+    }
     const disabledSources = new Set(sessionDisabledSources ?? loadFromStorage<string[]>(STORAGE_KEYS.disabledFeeds, []));
 
     // Build shared state object
@@ -3568,7 +3587,8 @@ export class App {
   }
 
   private sourceCapProtectedNames(userLang: string): Set<string> {
-    const protectedNames = new Set<string>(FREE_CAP_PROTECTED_SOURCES);
+    const protectedNames = new Set<string>(isAndroidIndependent()?androidDirectNewsNames():[]);
+    for(const name of FREE_CAP_PROTECTED_SOURCES)protectedNames.add(name);
     for (const name of getStrategicDefaultSources()) protectedNames.add(name);
     if (userLang !== 'en') {
       for (const name of getLocaleBoostedSources(userLang)) protectedNames.add(name);

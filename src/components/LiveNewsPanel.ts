@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/services/android-direct-sources';
 import { Panel } from './Panel';
 import { isDesktopRuntime } from '@/services/runtime';
 import { t } from '../services/i18n';
@@ -90,7 +91,7 @@ export class LiveNewsPanel extends Panel {
     stopLiveMediaPlayback('live-news', 'hidden');
   };
   // Live News autoplay (on by default); the webcam wall keeps its own opt-in.
-  private alwaysOn = getLiveNewsAutoplay();
+  private alwaysOn = !isAndroidIndependent() && getLiveNewsAutoplay();
   private unsubscribeStreamSettings: (() => void) | null = null;
   private unsubscribeIdle: (() => void) | null = null;
 
@@ -262,6 +263,10 @@ export class LiveNewsPanel extends Panel {
     container.appendChild(status);
     container.appendChild(label);
     container.appendChild(playBtn);
+    if(isAndroidIndependent()&&this.activeChannel.handle&&/^@[A-Za-z0-9_.-]+$/.test(this.activeChannel.handle)){
+      const link=youtubeLink('https://www.youtube.com/'+this.activeChannel.handle+'/live');
+      link.textContent='Open official channel';container.appendChild(link);
+    }
     container.addEventListener('click', () => playAllLiveMedia());
     this.setContentNodes(container);
   }
@@ -813,7 +818,8 @@ export class LiveNewsPanel extends Panel {
         if (next) this.switchChannel(next);
       }));
     }
-    if (watchUrl) actions.appendChild(youtubeLink(watchUrl));
+    const official= isAndroidIndependent()&&channel.handle&&/^@[A-Za-z0-9_.-]+$/.test(channel.handle)?'https://www.youtube.com/'+channel.handle+'/live':null;
+    if (watchUrl || official) actions.appendChild(youtubeLink((official||watchUrl)!));
 
     card.append(icon, text, actions);
     // #6557: a terminal offline state is authoritative content.
@@ -827,7 +833,7 @@ export class LiveNewsPanel extends Panel {
     const channel = this.activeChannel;
     const container = this.ensurePlayerContainer();
     const source = liveVideoSourceFor(channel);
-    if (!sourceListsChannel(source)) {
+    if (isAndroidIndependent() || !sourceListsChannel(source)) {
       this.openPlayer(container, channel, source, isCurrent);
       return;
     }

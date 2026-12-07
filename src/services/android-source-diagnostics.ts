@@ -92,7 +92,7 @@ export function installAndroidSourceDiagnostics():void {
           card.append(name,status);results.append(card);
           try{
             const sample=await probe.load();
-            status.textContent='Responded successfully - '+sample.count+' records';
+            status.textContent=sample.count?'Responded successfully - '+sample.count+' records':'Responded - no usable records';
             status.style.color='#7edbb9';
             if(sample.examples.length){
               const list=document.createElement('ul');
@@ -100,7 +100,7 @@ export function installAndroidSourceDiagnostics():void {
               card.append(list);
             }
           }catch(error){
-            status.textContent='Unavailable - '+(error instanceof Error?error.message:'Request failed');
+            status.textContent='Unavailable - '+(error instanceof Error?error.message:error&&typeof error==='object'&&'message' in error?String(error.message):String(error));
             status.style.color='#ffb4a0';
           }
         }));

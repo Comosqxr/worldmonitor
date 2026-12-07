@@ -2,7 +2,7 @@ name: Android bundled dashboard (test)
 on:
   push:
     branches: [android-local-build]
-    paths: ['.github/workflows/android-local-build.yml', 'android-port/**', 'src/services/android-*.ts', 'src/services/earthquakes.ts', 'src/services/weather.ts', 'src/services/eonet.ts']
+    paths: ['.github/workflows/android-local-build.yml', 'android-port/**', 'src/services/android-*.ts', 'src/services/earthquakes.ts', 'src/services/weather.ts', 'src/services/eonet.ts', 'src/app/data-loader.ts', 'src/config/feeds-meta.ts', 'src/config/panels.ts', 'src/components/LiveNewsPanel.ts', 'src/App.ts']
   workflow_dispatch:
 permissions:
   contents: read
@@ -111,6 +111,10 @@ jobs:
           if(passed!==expandedProbes.length)console.log('PARTIAL COVERAGE - see per-provider results; Android device testing still required');
           JS
           cp android-port/COVERAGE.md android-output/feature-coverage.md
+      - name: Check each news category with the production loader
+        run: |
+          set -o pipefail
+          node --import tsx android-port/news-coverage.mjs | tee android-output/news-coverage.txt
       - name: Compile original dashboard
         run: |
           npx --no-install vite build
@@ -143,6 +147,12 @@ jobs:
           package org.wmcommunity.android.independent;
           import com.getcapacitor.BridgeActivity;
           public class MainActivity extends BridgeActivity {
+              @Override public void onCreate(android.os.Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                      android.webkit.WebView.setWebContentsDebuggingEnabled(true);
+                  }
+              }
               @Override public void onResume() {
                   super.onResume();
                   if (getBridge() != null && getBridge().getWebView() != null) {
@@ -198,6 +208,7 @@ jobs:
           Selected RSS, USGS, NASA EONET and US NWS feeds are fetched directly.
           Other original panels may remain unavailable. No hosted API bypass is attempted.
           Expanded sources: see expanded-data-check.txt and feature-coverage.md.
+          News coverage: see news-coverage.txt for per-category loader tests.
           No credentials are included; restricted feeds remain subject to provider access.
           See public-data-check.txt for CI network checks; device functionality is unverified.
           No native push or background service is added. The APK is debug signed.
@@ -226,4 +237,51 @@ jobs:
           name: World-Monitor-Android-source
           path: ${{ runner.temp }}/World-Monitor-Corresponding-Source.tar.gz
           if-no-files-found: error
+          retention-days: 14
+  android-device-smoke:
+    name: Android installed-app regional news smoke
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: World-Monitor-Android-test
+          path: android-output
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator system-images;android-35;google_apis;x86_64'
+      - name: Boot Android emulator and inspect actual rendered news
+        run: |
+          set -o pipefail
+          mkdir -p android-smoke-output
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          echo no | avdmanager create avd --force --name wm-ci --package 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd wm-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > android-smoke-output/emulator.txt 2>&1 &
+          timeout 360 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install android-output/World-Monitor-Local-Test.apk
+          node android-port/device-smoke.mjs | tee android-smoke-output/device-news-check.txt
+      - name: Collect Android logs
+        if: always()
+        run: |
+          mkdir -p android-smoke-output
+          adb logcat -d -t 5000 > android-smoke-output/logcat.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: World-Monitor-Android-device-smoke
+          path: android-smoke-output/
+          if-no-files-found: warn
           retention-days: 14
