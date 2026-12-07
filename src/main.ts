@@ -1,3 +1,5 @@
+import { installAndroidSourceDiagnostics } from '@/services/android-source-diagnostics';
+import { isAndroidIndependent } from '@/services/android-direct-sources';
 import './styles/base-layer.css';
 import './bootstrap/zod-csp';
 import './bootstrap/abort-signal-fallbacks';
@@ -623,6 +625,7 @@ initMetaTags();
 // data, premium paths), which is where the Umami beacon lives. Installed above
 // instead, it would miss exactly the traffic it exists to attribute.
 // Guarded by tests/fetch-attribution-install-order.test.mts. #6746.
+installAndroidSourceDiagnostics();
 installFetchFailureAttribution();
 // In desktop mode, route /api/* calls to the local Tauri sidecar backend.
 installRuntimeFetchPatch();
@@ -692,8 +695,10 @@ if (urlParams.get('settings') === '1') {
   );
 } else {
   // Start the first dashboard data now instead of after the App chunk loads.
-  primeBootstrapFastTier();
-  primeFirstHeadlines();
+  if (!isAndroidIndependent()) {
+    primeBootstrapFastTier();
+    primeFirstHeadlines();
+  }
   installUtmInterceptor();
   let resolveBindings!: (bindings: WebMcpAppBindings) => void;
   let rejectBindings!: (error: unknown) => void;
@@ -760,7 +765,7 @@ if (isDesktopRuntime()) {
 // property exists but reading it throws SecurityError (WORLDMONITOR-Y5), which
 // at module scope aborts every top-level statement below. Read it once, safely.
 const swContainer = readServiceWorkerContainer();
-if (!isDesktopRuntime() && swContainer) {
+if (!isDesktopRuntime() && swContainer && !isAndroidIndependent()) {
   installSwUpdateHandler({ version: __APP_VERSION__, swContainer });
 
   const SW_UPDATE_SUCCESS_INTERVAL_MS = 60 * 60 * 1000;

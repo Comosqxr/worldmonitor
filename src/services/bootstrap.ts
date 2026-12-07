@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from './android-direct-sources';
 import { getPersistentCache, setPersistentCache } from '@/services/persistent-cache';
 import { isDesktopRuntime, toApiUrl } from '@/services/runtime';
 import { combineAbortSignals, createTimeoutSignal } from '@/services/timeout-signal';
@@ -658,6 +659,8 @@ export function cancelBootstrapSlowTier(): void {
  * is read via a one-shot snapshot, with no reactive emitter, so a passive update is invisible.
  */
 export async function fetchBootstrapData(onSlowSettled?: () => void): Promise<void> {
+  // Independent Android loads supported sources directly, not hosted bootstrap.
+  if (isAndroidIndependent()) { queueMicrotask(() => onSlowSettled?.()); return; }
   const generation = ++bootstrapGeneration;
   const isCurrentGeneration = (): boolean => generation === bootstrapGeneration;
 

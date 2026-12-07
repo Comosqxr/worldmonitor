@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/services/android-direct-sources';
 import type { Monitor, PanelConfig, MapLayers } from '@/types';
 import { WEB_APP_ORIGIN } from '@/config/web-origin';
 import {
@@ -2527,7 +2528,7 @@ export class App {
     // initI18n() sets the language synchronously, so the digest the data
     // loader will ask for is known now. Starting it here means the first news
     // panel no longer waits for its own chunk before requesting it.
-    primeNewsDigest();
+    if (!isAndroidIndependent()) primeNewsDigest();
     await openStorageForBoot();
     enableFlightRuntime();
     // Re-arm the lazy vessel runtime (a no-op on first boot; matters on a
@@ -2684,7 +2685,7 @@ export class App {
     // wms_-prefixed HMAC token before the first API call. Desktop has its own
     // API key path and doesn't need this; Clerk-authenticated users will pass
     // their JWT in a Bearer header and the interceptor steps aside.
-    if (!isDesktopRuntime()) {
+    if (!isDesktopRuntime() && !isAndroidIndependent()) {
       window.addEventListener(WM_SESSION_DEGRADED_EVENT, this.handleWmSessionDegraded);
       installWmSessionFetchInterceptor();
       // Guarded like every other call site (the interceptor's own, and both

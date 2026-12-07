@@ -9,6 +9,8 @@ import { getSecretState } from '@/services/runtime-config';
 import { isEntitled } from '@/services/entitlements';
 
 const _desktop = isDesktopRuntime();
+const _androidIndependent = typeof location !== 'undefined' && location.hostname === 'wm-local.invalid';
+const ANDROID_STARTER_PANELS = new Set(['map','politics','us','europe','middleeast','asia','africa','latam','tech','science','finance']);
 
 // Iran-events domain sunset (war ended 2026-07). Default OFF: iranAttacks is
 // disabled in every variant default so DEFAULT_MAP_LAYERS agrees with the gated
@@ -166,18 +168,18 @@ const FULL_MAP_LAYERS: MapLayers = {
   satellites: false,
 
 
-  conflicts: true,
+  conflicts: !_androidIndependent,
   bases: false,
   cables: false,
   pipelines: false,
   storageFacilities: false,
   fuelShortages: false,
-  hotspots: true,
+  hotspots: !_androidIndependent,
   ais: false,
   nuclear: false,
   irradiators: false,
   radiationWatch: false,
-  sanctions: true,
+  sanctions: !_androidIndependent,
   weather: true,
   canadaRoads: false,
   canadaAlerts: false,
@@ -237,18 +239,18 @@ const FULL_MOBILE_MAP_LAYERS: MapLayers = {
   satellites: false,
 
 
-  conflicts: true,
+  conflicts: !_androidIndependent,
   bases: false,
   cables: false,
   pipelines: false,
   storageFacilities: false,
   fuelShortages: false,
-  hotspots: true,
+  hotspots: !_androidIndependent,
   ais: false,
   nuclear: false,
   irradiators: false,
   radiationWatch: false,
-  sanctions: true,
+  sanctions: !_androidIndependent,
   weather: true,
   canadaRoads: false,
   canadaAlerts: false,
@@ -1300,7 +1302,8 @@ export function getEffectivePanelConfig(key: string, variant: string): PanelConf
   const base = getVariantPanelConfigs(variant)?.[key] ?? ALL_PANELS[key];
   if (!base) return { name: key, enabled: false, priority: 2 };
   const override = VARIANT_PANEL_OVERRIDES[variant]?.[key] ?? {};
-  return { ...base, ...override };
+  const config = { ...base, ...override };
+  return _androidIndependent ? { ...config, enabled: ANDROID_STARTER_PANELS.has(key) } : config;
 }
 
 /**
