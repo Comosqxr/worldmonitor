@@ -28,6 +28,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Validate Android smoke-test scripts
+        run: |
+          node --check android-port/device-smoke.mjs
+          bash -n android-port/run-device-smoke.sh
       - name: Install dashboard dependencies
         run: npm ci
       - name: Generate dashboard build prerequisites
