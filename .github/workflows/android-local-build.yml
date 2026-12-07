@@ -242,7 +242,7 @@ jobs:
     name: Android installed-app regional news smoke
     needs: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -258,26 +258,48 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools emulator system-images;android-35;google_apis;x86_64'
-      - name: Boot Android emulator and inspect actual rendered news
+      - name: Prepare hardware acceleration and diagnostics
         run: |
-          set -o pipefail
+          set -euo pipefail
           mkdir -p android-smoke-output
-          test -e /dev/kvm
-          sudo chmod a+rw /dev/kvm
-          echo no | avdmanager create avd --force --name wm-ci --package 'system-images;android-35;google_apis;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd wm-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > android-smoke-output/emulator.txt 2>&1 &
-          timeout 360 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 3; done'
-          adb shell input keyevent 82
-          adb install android-output/World-Monitor-Local-Test.apk
-          node android-port/device-smoke.mjs | tee android-smoke-output/device-news-check.txt
-      - name: Collect Android logs
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+          df -h
+          free -h
+          if test -x "$ANDROID_HOME/emulator/emulator"; then "$ANDROID_HOME/emulator/emulator" -accel-check; fi
+      - name: Boot emulator and verify installed dashboard
+        # Pin the reviewed v2 action to a commit instead of a moving tag.
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          avd-name: wm-ci
+          emulator-boot-timeout: 720
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -verbose
+          pre-emulator-launch-script: |
+            "$ANDROID_HOME/emulator/emulator" -version
+            "$ANDROID_HOME/emulator/emulator" -accel-check
+          script: bash android-port/run-device-smoke.sh
+      - name: Collect runner diagnostics without waiting for absent devices
         if: always()
         run: |
           mkdir -p android-smoke-output
-          adb logcat -d -t 5000 > android-smoke-output/logcat.txt || true
+          timeout 10 adb devices -l > android-smoke-output/adb-devices.txt 2>&1 || true
+          if timeout 5 adb get-state 2>/dev/null | grep -qx device; then
+            timeout 20 adb logcat -d -t 5000 > android-smoke-output/logcat-after.txt 2>&1 || true
+          fi
+          df -h > android-smoke-output/disk.txt
+          free -h > android-smoke-output/memory.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
