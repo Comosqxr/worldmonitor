@@ -1,0 +1,153 @@
+name: Android bundled dashboard (test)
+on:
+  push:
+    branches: [android-local-build]
+    paths: ['.github/workflows/android-local-build.yml', 'android-port/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CI: 'true'
+      NODE_OPTIONS: '--max-old-space-size=6144'
+      VITE_VARIANT: full
+      VITE_WS_API_URL: https://api.worldmonitor.app
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install dashboard dependencies
+        run: npm ci
+      - name: Generate dashboard build prerequisites
+        run: |
+          npm run product:facts
+          npm run build:openapi
+          npm run build:agent-skills
+          npm run security:vite-env-secrets -- --strict-local
+      - name: Disable web service worker and background timers
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/main.ts')
+          s = p.read_text()
+          old = 'if (!isDesktopRuntime() && swContainer) {'
+          assert old in s, 'Review upstream service-worker guard before building'
+          s = s.replace(old, 'if (!isDesktopRuntime() && swContainer && location.hostname !== "wm-local.invalid") {', 1)
+          p.write_text(s)
+          PY
+      - name: Compile original dashboard
+        run: |
+          npx --no-install vite build
+          if test -s dist/dashboard.html; then cp dist/dashboard.html dist/index.html; fi
+          test -s dist/index.html
+          find dist -type f -name '*.br' -delete
+          rm -f dist/sw.js dist/sw.js.map
+      - name: Prepare Android shell
+        run: |
+          mkdir -p "$RUNNER_TEMP/wm-android"
+          cd "$RUNNER_TEMP/wm-android"
+          npm init -y
+          npm install --save-exact @capacitor/core@8 @capacitor/android@8
+          npm install --save-dev --save-exact @capacitor/cli@8
+          mkdir -p www
+          cp -a "$GITHUB_WORKSPACE/dist/." www/
+          cp "$GITHUB_WORKSPACE/LICENSE" www/UPSTREAM-LICENSE.txt
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "org.wmcommunity.android.experimental",
+            "appName": "World Monitor (Unofficial)",
+            "webDir": "www",
+            "loggingBehavior": "none",
+            "server": {"hostname": "wm-local.invalid", "androidScheme": "https", "cleartext": false}
+          }
+          JSON
+          npx --no-install cap add android
+          npx --no-install cap sync android
+          cat > android/app/src/main/java/org/wmcommunity/android/experimental/MainActivity.java <<'JAVA'
+          package org.wmcommunity.android.experimental;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+              @Override public void onResume() {
+                  super.onResume();
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().onResume();
+                      getBridge().getWebView().resumeTimers();
+                  }
+              }
+              @Override public void onPause() {
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().onPause();
+                      getBridge().getWebView().pauseTimers();
+                  }
+                  super.onPause();
+              }
+          }
+          JAVA
+          ! grep -E 'POST_NOTIFICATIONS|FOREGROUND_SERVICE|ACCESS_BACKGROUND_LOCATION' android/app/src/main/AndroidManifest.xml
+      - name: Compile and verify test APK
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          cd "$RUNNER_TEMP/wm-android/android"
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/android-output"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android-output/World-Monitor-Local-Test.apk"
+          cd "$GITHUB_WORKSPACE"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android-output/World-Monitor-Local-Test.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android-output/World-Monitor-Local-Test.apk > android-output/package-info.txt
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import hashlib, json
+          apk = Path('android-output/World-Monitor-Local-Test.apk')
+          with ZipFile(apk) as z:
+              assert 'assets/public/index.html' in z.namelist()
+              assert len([n for n in z.namelist() if n.startswith('assets/public/') and n.endswith('.js')]) > 10
+              assert not json.loads(z.read('assets/capacitor.config.json')).get('server', {}).get('url')
+              print('Local dashboard assets verified')
+          Path('android-output/SHA256.txt').write_text(hashlib.sha256(apk.read_bytes()).hexdigest()+'  '+apk.name+'\n')
+          PY
+          git rev-parse HEAD > android-output/source-commit.txt
+          node -p "require('./package.json').version" > android-output/source-version.txt
+          cat > android-output/README.txt <<'TXT'
+          Unofficial experimental Android build from the corresponding source commit.
+          Local dashboard assets; internet required for live feeds. The backend is NOT
+          ported. API authentication, origin policy, quotas and paid access still apply.
+          No credentials are included, and full live data compatibility is unverified.
+          No native push or background service is added. The APK is debug signed.
+          Test device installation, dashboard rendering and live data before relying on it.
+          TXT
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: World-Monitor-Android-test
+          path: android-output/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Archive corresponding source
+        run: |
+          mkdir -p "$RUNNER_TEMP/wm-source/upstream" "$RUNNER_TEMP/wm-source/android-shell"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/wm-source/upstream"
+          cp src/main.ts "$RUNNER_TEMP/wm-source/upstream/src/main.ts"
+          cd "$RUNNER_TEMP/wm-android"
+          cp package.json package-lock.json capacitor.config.json "$RUNNER_TEMP/wm-source/android-shell/"
+          rsync -a --exclude=build --exclude=.gradle --exclude=local.properties --exclude=assets/public android/ "$RUNNER_TEMP/wm-source/android-shell/android/"
+          tar -czf "$RUNNER_TEMP/World-Monitor-Corresponding-Source.tar.gz" -C "$RUNNER_TEMP/wm-source" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: World-Monitor-Android-source
+          path: ${{ runner.temp }}/World-Monitor-Corresponding-Source.tar.gz
+          if-no-files-found: error
+          retention-days: 14
