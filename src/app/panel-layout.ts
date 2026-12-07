@@ -1,4 +1,4 @@
-import { ANDROID_NEWS_FEEDS, isAndroidIndependent } from '@/services/android-direct-sources';
+import { isAndroidIndependent } from '@/services/android-direct-sources';
 import { readAndroidNewsOutcome, applyAndroidNewsOutcome } from '@/services/android-news-outcome';
 import { readChunkModule } from '@/bootstrap/chunk-reload';
 import { fillDeferredHeadlines } from '@/bootstrap/shell-headlines';
@@ -3867,13 +3867,6 @@ export class PanelLayoutManager implements AppModule {
   private shouldMountPanelImmediately(key: string): boolean {
     const config = this.ctx.panelSettings[key];
     if (!config?.enabled) return false;
-    // Independent Android has a small curated set of enabled news panels.
-    // Mount these at startup so fetched regional headlines don't sit behind
-    // unmounted mobile shells. Other panels keep upstream lazy mounting.
-    if(isAndroidIndependent()&&Object.prototype.hasOwnProperty.call(ANDROID_NEWS_FEEDS,key)){
-      this.initiallyMountedEnabledPanelCount+=1;
-      return true;
-    }
     if (shouldDeferInitialPanelMount({
       enabled: config.enabled,
       mountedEnabledCount: this.initiallyMountedEnabledPanelCount,

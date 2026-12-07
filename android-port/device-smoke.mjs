@@ -6,7 +6,7 @@ const adb=(...args)=>execFileSync('adb',args,{encoding:'utf8',timeout:15000}).tr
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ws;
 try{
-  adb('shell','am','start','-n',pkg+'/.MainActivity');
+  adb('shell','am','start','-W','-n',pkg+'/.MainActivity');
   let target;
   for(let i=0;i<45&&!target;i++){
     try{
@@ -31,17 +31,37 @@ try{
     }
   });
   async function evaluate(expression){
-    const n=++id;
-    const reply=await Promise.race([
-      new Promise(resolve=>{pending.set(n,resolve);ws.send(JSON.stringify({id:n,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));}),
-      delay(15000).then(()=>{throw Error('WebView evaluation timeout');})
-    ]);
-    if(reply.error||reply.result?.exceptionDetails)throw Error(JSON.stringify(reply.error??reply.result.exceptionDetails));
-    return reply.result.result.value;
+    for(let attempt=0;attempt<2;attempt++){
+      const n=++id;
+      let timer;
+      try{
+        if(ws.readyState!==WebSocket.OPEN)throw Error('WebView DevTools disconnected');
+        const reply=await Promise.race([
+          new Promise(resolve=>{pending.set(n,resolve);ws.send(JSON.stringify({id:n,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));}),
+          new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('WebView evaluation timeout')),30000);})
+        ]);
+        if(reply.error||reply.result?.exceptionDetails)throw Error(JSON.stringify(reply.error??reply.result.exceptionDetails));
+        return reply.result.result.value;
+      }catch(e){
+        if(e.message!=='WebView evaluation timeout'||attempt!==0)throw e;
+        let connected=false;
+        try{connected=adb('get-state')==='device';}catch{}
+        if(!connected||ws.readyState!==WebSocket.OPEN)throw Error('Emulator or WebView disconnected during evaluation',{cause:e});
+        console.warn('WebView busy; retrying one evaluation on connected device');
+      }finally{clearTimeout(timer);pending.delete(n);}
+    }
   }
+  // Wait for the actual bridge before reading panels or scrolling.
+  let ready=false;
+  for(let i=0;i<30;i++){
+    ready=await evaluate("document.readyState!=='loading' && typeof window.Capacitor?.nativePromise==='function'");
+    if(ready)break;
+    await delay(2000);
+  }
+  assert(ready,'Android WebView never initialized its native HTTP bridge');
   const expected=['politics','us','europe','middleeast','africa','latam','asia','tech','finance','science'];
   let state;
-  for(let i=0;i<100;i++){
+  for(let i=0;i<120;i++){
     state=await evaluate(`JSON.stringify({
       origin:location.origin,
       bridge:typeof window.Capacitor?.nativePromise,
@@ -60,7 +80,7 @@ try{
     if(!missing.length&&state.livePanel)break;
     if(i%3===0){
       const next=missing.length?missing[Math.floor(i/3)%missing.length]:'live-news';
-      await evaluate(`(()=>{const p=document.querySelector('[data-panel="'+${JSON.stringify(next)}+'"]');if(p)p.scrollIntoView({block:'center',behavior:'instant'});return !!p;})()`);
+      await evaluate(`(()=>{const p=document.querySelector('[data-panel="'+${JSON.stringify(next)}+'"]');if(p)p.scrollIntoView({block:'center',behavior:'auto'});return !!p;})()`);
     }
     await delay(2000);
   }

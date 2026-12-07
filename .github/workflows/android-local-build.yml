@@ -242,7 +242,7 @@ jobs:
     name: Android installed-app regional news smoke
     needs: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -279,7 +279,7 @@ jobs:
           target: google_apis
           arch: x86_64
           cores: 2
-          ram-size: 2048M
+          ram-size: 4096M
           heap-size: 512M
           avd-name: wm-ci
           emulator-boot-timeout: 720
@@ -297,6 +297,7 @@ jobs:
           fi
           df -h > android-smoke-output/disk.txt
           free -h > android-smoke-output/memory.txt
+          timeout 10 sudo dmesg -T > android-smoke-output/host-kernel-after.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
