@@ -45,8 +45,34 @@ jobs:
           old = 'if (!isDesktopRuntime() && swContainer) {'
           assert old in s, 'Review upstream service-worker guard before building'
           s = s.replace(old, 'if (!isDesktopRuntime() && swContainer && location.hostname !== "wm-local.invalid") {', 1)
+          marker = 'installFetchFailureAttribution();'
+          assert marker in s
+          s = "import { installAndroidPublicDataTransport } from './services/android-public-data';\n" + s.replace(marker, 'installAndroidPublicDataTransport();\n' + marker, 1)
           p.write_text(s)
           PY
+      - name: Check anonymous public data availability
+        run: |
+          mkdir -p android-output
+          node --input-type=module <<'JS' | tee android-output/public-data-check.txt
+          const base = 'https://api.worldmonitor.app';
+          const paths = [
+            '/api/bootstrap?tier=fast&public=1',
+            '/api/bootstrap?tier=slow&public=1',
+            '/api/news/v1/list-feed-digest?variant=full&lang=en&public=1'
+          ];
+          for (const path of paths) {
+            try {
+              const response = await fetch(base + path, {headers: {Accept:'application/json'}, redirect:'manual', signal:AbortSignal.timeout(20000)});
+              const payload = await response.json();
+              const keys = Object.keys(payload.data ?? payload);
+              console.log(path, 'HTTP', response.status, 'response keys:', keys.length, keys.slice(0,12).join(', '));
+              if (!response.ok || !keys.length) process.exitCode = 1;
+            } catch (e) {
+              console.log(path, 'FAILED', e.message);
+              process.exitCode = 1;
+            }
+          }
+          JS
       - name: Compile original dashboard
         run: |
           npx --no-install vite build
@@ -131,7 +157,9 @@ jobs:
           Unofficial experimental Android build from the corresponding source commit.
           Local dashboard assets; internet required for live feeds. The backend is NOT
           ported. API authentication, origin policy, quotas and paid access still apply.
-          No credentials are included, and full live data compatibility is unverified.
+          Public anonymous GET feeds use the scoped native network adapter.
+          No credentials are included; restricted feeds remain subject to provider access.
+          See public-data-check.txt for CI network checks; device functionality is unverified.
           No native push or background service is added. The APK is debug signed.
           Test device installation, dashboard rendering and live data before relying on it.
           TXT
