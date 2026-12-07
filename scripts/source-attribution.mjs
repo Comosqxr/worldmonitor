@@ -1459,6 +1459,8 @@ const DYNAMIC_HOSTS = [
 ];
 
 const EXCLUDED_HOSTS = new Set([
+  // Synthetic origin for bundled Android assets; not a remote data provider.
+  'wm-local.invalid',
   'creativecommons.org',
   'www.nationalarchives.gov.uk',
   'test',
