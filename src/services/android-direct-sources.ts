@@ -52,7 +52,18 @@ export const ANDROID_NEWS_FEEDS: Record<string, readonly {name: string; url: str
     {name:'Guardian Science',url:'https://www.theguardian.com/science/rss'},
   ],
 };
-const rssUrls = new Set(Object.values(ANDROID_NEWS_FEEDS).flat().map(f => f.url));
+export const ANDROID_ADVISORY_FEEDS = [
+  {name:'US State Dept',country:'US',url:'https://travel.state.gov/_res/rss/TAsTWs.xml'},
+  {name:'UK FCDO',country:'UK',url:'https://www.gov.uk/foreign-travel-advice.atom'},
+  {name:'CDC Travel Notices',country:'US',url:'https://wwwnc.cdc.gov/travel/rss/notices.xml'},
+  {name:'WHO News',country:'INT',url:'https://www.who.int/rss-feeds/news-english.xml'},
+] as const;
+export const WB_PUBLIC_INDICATORS = [
+  {name:'GDP growth (annual %)',url:'https://api.worldbank.org/v2/country/CAN;USA;GBR;IND;CHN;JPN;DEU;FRA/indicator/NY.GDP.MKTP.KD.ZG?format=json&mrnev=1&per_page=100'},
+  {name:'Consumer price inflation (annual %)',url:'https://api.worldbank.org/v2/country/CAN;USA;GBR;IND;CHN;JPN;DEU;FRA/indicator/FP.CPI.TOTL.ZG?format=json&mrnev=1&per_page=100'},
+  {name:'Unemployment (% of labor force)',url:'https://api.worldbank.org/v2/country/CAN;USA;GBR;IND;CHN;JPN;DEU;FRA/indicator/SL.UEM.TOTL.ZS?format=json&mrnev=1&per_page=100'},
+] as const;
+const rssUrls = new Set([...Object.values(ANDROID_NEWS_FEEDS).flat().map(f=>f.url),...ANDROID_ADVISORY_FEEDS.map(f=>f.url)]);
 export const COINBASE_PRODUCTS = [
   {symbol:'BTC',name:'Bitcoin',url:'https://api.exchange.coinbase.com/products/BTC-USD/stats'},
   {symbol:'ETH',name:'Ethereum',url:'https://api.exchange.coinbase.com/products/ETH-USD/stats'},
@@ -66,7 +77,7 @@ export const ECB_FX_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-d
 export const US_DEBT_URL = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=1';
 export const CISA_KEV_URL = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
 const directUrls = new Set([USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
-  ...COINBASE_PRODUCTS.map(p=>p.url),...rssUrls]);
+  ...COINBASE_PRODUCTS.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
 
 export function isAndroidIndependent(): boolean {
   return typeof location !== 'undefined' && location.origin === 'https://wm-local.invalid';
@@ -124,7 +135,7 @@ export async function getDirectSourceText(url: string): Promise<string> {
   const now=Date.now();
   const cached=cache.get(url);
   if (cached && cached.expires > now) return cached.promise;
-  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL].includes(url)?60:rssUrls.has(url)?10:5)*60_000;
+  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,...WB_PUBLIC_INDICATORS.map(p=>p.url)].includes(url)?60:rssUrls.has(url)?10:5)*60_000;
   const entry={expires:now+ttl,promise:fetchText(url)};
   cache.set(url,entry);
   void entry.promise.catch(()=>{if(cache.get(url)===entry) entry.expires=Date.now()+60_000;});

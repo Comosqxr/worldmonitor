@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from './android-direct-sources';
+import { getAndroidAdvisories } from './android-expanded-data';
 import { createLazyClient, getRpcBaseUrl } from '@/services/rpc-client';
 import { normalizeAdvisorySnapshot, type AdvisorySnapshotRecord } from '../../shared/intelligence-snapshots.js';
 import { getHydratedData } from '@/services/bootstrap';
@@ -41,6 +43,7 @@ const CACHE_TTL = 15 * 60 * 1000;
 const STALE_MAX = 60 * 60 * 1000;
 
 export async function loadAdvisoriesFromServer(): Promise<SecurityAdvisoriesFetchResult> {
+  if (isAndroidIndependent()) return getAndroidAdvisories();
   const now = Date.now();
   if (cachedResult && now - lastFetch < CACHE_TTL) {
     return { ok: true, advisories: cachedResult };

@@ -3010,6 +3010,19 @@ export class DataLoaderManager implements AppModule {
   async loadMarkets(): Promise<void> {
     const generation = this.marketLoadGuard.begin();
     const isCurrent = () => this.marketLoadGuard.isCurrent(generation);
+    if (isAndroidIndependent()) {
+      try {
+        const {fetchCrypto,getLastCryptoUpdatedAt}=await import('@/services/market');
+        const rows=await fetchCrypto();
+        if(!isCurrent())return;
+        this.ctx.latestCrypto=rows.map(c=>({symbol:c.symbol,name:c.name,display:c.name,price:c.price,change:c.change,sparkline:c.sparkline}));
+        if(rows.length)this.ctx.latestCryptoUpdatedAt=getLastCryptoUpdatedAt();
+        this.callPanel('crypto','renderCrypto',rows);
+      }catch{
+        if(isCurrent())this.callPanel('crypto','showRetrying',t('common.failedCryptoData'));
+      }
+      return;
+    }
     // Method-scoped so all of loadMarkets' try blocks (stocks/sectors/commodities +
     // crypto/defi/ai/other) see these; market is dynamic-imported off eager main.js (#4571).
     // Guarded: loadMarkets must not reject (the init() watchlist handler calls it

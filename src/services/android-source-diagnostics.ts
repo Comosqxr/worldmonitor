@@ -1,3 +1,4 @@
+import { expandedProbes } from './android-expanded-data';
 import {
   ANDROID_NEWS_FEEDS, EONET_URL, NWS_URL, USGS_URL, getDirectSourceJson,
   getDirectSourceText, isAndroidIndependent, parseAndroidRss,
@@ -15,14 +16,15 @@ function stringValue(value: unknown): string {
   return typeof value==='string' ? value.slice(0,300) : '';
 }
 
-const probes: Probe[] = [
-  ...ANDROID_NEWS_FEEDS.politics.map(feed=>({
+export const probes: Probe[] = [
+  ...Object.values(ANDROID_NEWS_FEEDS).flat().map(feed=>({
     label:feed.name,
     async load(){
       const items=parseAndroidRss(await getDirectSourceText(feed.url),feed.name);
       return {count:items.length,examples:items.slice(0,3).map(item=>item.title)};
     },
   })),
+  ...expandedProbes,
   {label:'USGS - global earthquakes (M4.5+, seven days)',async load(){
     const rows=jsonRows(await getDirectSourceJson(USGS_URL),'features');
     return {count:rows.length,examples:rows.slice(0,3).map(row=>{
@@ -69,7 +71,7 @@ export function installAndroidSourceDiagnostics():void {
     const heading=document.createElement('h2');
     heading.id='android-direct-feed-heading';heading.textContent='Independent live feeds';
     const note=document.createElement('p');
-    note.textContent='Checks real public sources using your device. Results can be cached for up to 10 minutes. US weather coverage only; other original World Monitor panels may require a backend.';
+    note.textContent='Checks real public sources using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Sources not listed here may require a separate licensed feed or backend.';
     const check=document.createElement('button');
     check.type='button';check.textContent='Check feeds';
     const close=document.createElement('button');

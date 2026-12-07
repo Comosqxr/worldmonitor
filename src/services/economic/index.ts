@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '../android-direct-sources';
+import { fetchAndroidEcbRates } from '../android-expanded-data';
 /**
  * Unified economic service module -- replaces three legacy services:
  *   - src/services/fred.ts (FRED economic data)
@@ -742,6 +744,11 @@ export { EUR_FX_ORDER, toEurSpotRows, toRubQuoteRows } from './fx-rates';
  * properly means teaching `ensureHydrated` to distinguish miss from failure.
  */
 export async function getFxPanelData(): Promise<FxPanelRows> {
+  if (isAndroidIndependent()) {
+    const rates=await fetchAndroidEcbRates();
+    const data={stress:[],usd:[],eur:rates.rows,rub:[]};
+    return {...data,degraded:degradedSources(data)};
+  }
   const [stressPayload, usdPayload, ecb, rubPayload] = await Promise.all([
     ensureHydrated('fxYoy').catch(() => undefined),
     ensureHydrated('sharedFxRates').catch(() => undefined),

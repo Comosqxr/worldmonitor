@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '../android-direct-sources';
+import { fetchAndroidCrypto } from '../android-expanded-data';
 /**
  * Unified market service module -- replaces legacy service:
  *   - src/services/markets.ts (Finnhub + Yahoo + CoinGecko)
@@ -325,6 +327,11 @@ export function getLastCryptoUpdatedAt(): number {
 }
 
 export async function fetchCrypto(): Promise<CryptoData[]> {
+  if (isAndroidIndependent()) {
+    const data=await fetchAndroidCrypto();
+    if(data.length){lastSuccessfulCrypto=data;lastSuccessfulCryptoUpdatedAt=Date.now();}
+    return data;
+  }
   const hydrated = getHydratedData('cryptoQuotes') as ListCryptoQuotesResponse | undefined;
   if (hydrated?.quotes?.length) {
     const mapped = hydrated.quotes.map(toCryptoData).filter(c => c.price > 0);

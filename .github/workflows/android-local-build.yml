@@ -82,6 +82,35 @@ jobs:
           if(!passed)process.exitCode=1;
           if(passed<checks.length)console.log('PARTIAL COVERAGE: failed providers remain unavailable; device testing still required.');
           JS
+      - name: Validate expanded source adapters and check live providers
+        run: |
+          set -o pipefail
+          node --import tsx --input-type=module <<'JS' | tee android-output/expanded-data-check.txt
+          import assert from 'node:assert/strict';
+          import {JSDOM} from 'jsdom';
+          globalThis.DOMParser=new JSDOM('').window.DOMParser;
+          const {parseCoinbaseStats,parseEcbReferenceRates,parseBocRates,parseTreasuryDebt,parseCisaKev,parseWorldBankSample,expandedProbes}=await import('./src/services/android-expanded-data.ts');
+          assert.equal(Math.round(parseCoinbaseStats({last:'110',open:'100'},'X','Test').change),10);
+          assert.throws(()=>parseCoinbaseStats({last:'0',open:'100'},'X','Test'));
+          const xml='<Cube xmlns="urn:example"><Cube time="2026-12-01"><Cube currency="CAD" rate="1.5"/></Cube></Cube>';
+          assert.equal(parseEcbReferenceRates(xml).rows[0].rate,1.5);
+          assert.equal(parseBocRates({observations:[{d:'2026-12-01',FXUSDCAD:{v:'1.4'}}]}).count,1);
+          assert.throws(()=>parseTreasuryDebt({data:[]}));
+          assert.equal(parseCisaKev({vulnerabilities:[]}).count,0);
+          assert.equal(parseWorldBankSample([{},[{country:{value:'Canada'},date:'2025',value:2}]]).count,1);
+          console.log('Expanded source parser fixtures passed');
+          let passed=0;
+          for(let i=0;i<expandedProbes.length;i+=4){
+            await Promise.all(expandedProbes.slice(i,i+4).map(async p=>{
+              try{const r=await p.load();if(!r.count)throw Error('No usable records');passed++;console.log(p.label+': PASS records='+r.count);}
+              catch(e){console.log(p.label+': FAIL '+e.message);}
+            }));
+          }
+          console.log('Expanded providers passed: '+passed+'/'+expandedProbes.length);
+          if(!passed)process.exitCode=1;
+          if(passed!==expandedProbes.length)console.log('PARTIAL COVERAGE - see per-provider results; Android device testing still required');
+          JS
+          cp android-port/COVERAGE.md android-output/feature-coverage.md
       - name: Compile original dashboard
         run: |
           npx --no-install vite build
@@ -168,6 +197,7 @@ jobs:
           ported. API authentication, origin policy, quotas and paid access still apply.
           Selected RSS, USGS, NASA EONET and US NWS feeds are fetched directly.
           Other original panels may remain unavailable. No hosted API bypass is attempted.
+          Expanded sources: see expanded-data-check.txt and feature-coverage.md.
           No credentials are included; restricted feeds remain subject to provider access.
           See public-data-check.txt for CI network checks; device functionality is unverified.
           No native push or background service is added. The APK is debug signed.

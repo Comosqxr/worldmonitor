@@ -832,7 +832,8 @@ export class CommoditiesPanel extends Panel {
 
 export class CryptoPanel extends Panel {
   constructor() {
-    super({ id: 'crypto', title: t('panels.crypto'), infoTooltip: t('components.crypto.infoTooltip') });
+    const android=typeof location!=='undefined'&&location.hostname==='wm-local.invalid';
+    super({ id: 'crypto', title: android?'Crypto - Coinbase USD':t('panels.crypto'), infoTooltip: android?'Selected Coinbase Exchange USD pairs; rolling 24-hour price changes.':t('components.crypto.infoTooltip') });
   }
 
   public renderCrypto(data: CryptoData[]): void {
