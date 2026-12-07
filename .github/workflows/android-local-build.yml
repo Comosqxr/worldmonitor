@@ -32,6 +32,7 @@ jobs:
         run: npm ci
       - name: Generate dashboard build prerequisites
         run: |
+          npm run sources:generate
           npm run product:facts
           npm run build:openapi
           npm run build:agent-skills
@@ -175,6 +176,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/wm-source/upstream" "$RUNNER_TEMP/wm-source/android-shell"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/wm-source/upstream"
           cp src/main.ts "$RUNNER_TEMP/wm-source/upstream/src/main.ts"
+          cp shared/source-attribution-manifest.json "$RUNNER_TEMP/wm-source/upstream/shared/source-attribution-manifest.json"
+          cp docs/source-attribution.mdx "$RUNNER_TEMP/wm-source/upstream/docs/source-attribution.mdx"
           cd "$RUNNER_TEMP/wm-android"
           cp package.json package-lock.json capacitor.config.json "$RUNNER_TEMP/wm-source/android-shell/"
           rsync -a --exclude=build --exclude=.gradle --exclude=local.properties --exclude=assets/public android/ "$RUNNER_TEMP/wm-source/android-shell/android/"
