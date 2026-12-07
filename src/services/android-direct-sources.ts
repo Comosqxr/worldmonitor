@@ -53,7 +53,20 @@ export const ANDROID_NEWS_FEEDS: Record<string, readonly {name: string; url: str
   ],
 };
 const rssUrls = new Set(Object.values(ANDROID_NEWS_FEEDS).flat().map(f => f.url));
-const directUrls = new Set([USGS_URL,NWS_URL,EONET_URL,...rssUrls]);
+export const COINBASE_PRODUCTS = [
+  {symbol:'BTC',name:'Bitcoin',url:'https://api.exchange.coinbase.com/products/BTC-USD/stats'},
+  {symbol:'ETH',name:'Ethereum',url:'https://api.exchange.coinbase.com/products/ETH-USD/stats'},
+  {symbol:'SOL',name:'Solana',url:'https://api.exchange.coinbase.com/products/SOL-USD/stats'},
+  {symbol:'XRP',name:'XRP',url:'https://api.exchange.coinbase.com/products/XRP-USD/stats'},
+  {symbol:'ADA',name:'Cardano',url:'https://api.exchange.coinbase.com/products/ADA-USD/stats'},
+  {symbol:'DOGE',name:'Dogecoin',url:'https://api.exchange.coinbase.com/products/DOGE-USD/stats'},
+] as const;
+export const BOC_FX_URL = 'https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=2';
+export const ECB_FX_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
+export const US_DEBT_URL = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=1';
+export const CISA_KEV_URL = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
+const directUrls = new Set([USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
+  ...COINBASE_PRODUCTS.map(p=>p.url),...rssUrls]);
 
 export function isAndroidIndependent(): boolean {
   return typeof location !== 'undefined' && location.origin === 'https://wm-local.invalid';
@@ -82,7 +95,7 @@ async function fetchText(url: string): Promise<string> {
   await acquire();
   try {
     const rss = rssUrls.has(url);
-    const accept = rss ? 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1'
+    const accept = rss || url===ECB_FX_URL ? 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1'
       : url === NWS_URL ? 'application/geo+json' : 'application/json';
     const cap = typeof window === 'undefined' ? undefined : (window as unknown as {Capacitor?:NativeBridge}).Capacitor;
     let response: Response;
@@ -111,7 +124,7 @@ export async function getDirectSourceText(url: string): Promise<string> {
   const now=Date.now();
   const cached=cache.get(url);
   if (cached && cached.expires > now) return cached.promise;
-  const ttl=rssUrls.has(url)?10*60_000:5*60_000;
+  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL].includes(url)?60:rssUrls.has(url)?10:5)*60_000;
   const entry={expires:now+ttl,promise:fetchText(url)};
   cache.set(url,entry);
   void entry.promise.catch(()=>{if(cache.get(url)===entry) entry.expires=Date.now()+60_000;});
