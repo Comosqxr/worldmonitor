@@ -57,7 +57,7 @@ fs.mkdirSync(cache,{recursive:true});
 fs.mkdirSync(output,{recursive:true});
 run('node --check android-port/device-smoke.mjs');
 run('npm ci');
-for(const cmd of ['npm run sources:generate','npm run product:facts','npm run build:openapi','npm run build:agent-skills','npm run security:vite-env-secrets -- --strict-local'])run(cmd);
+for(const cmd of ['npm run sources:generate','node scripts/source-attribution.mjs --check','npm run product:facts','npm run build:openapi','npm run build:agent-skills','npm run security:vite-env-secrets -- --strict-local'])run(cmd);
 run('npx --no-install vite build');
 const dist=path.join(root,'dist');
 const dashboard=path.join(dist,'dashboard.html');
