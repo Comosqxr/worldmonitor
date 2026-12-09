@@ -150,6 +150,7 @@ export class MacroTilesPanel extends Panel {
   private _hasData = false;
   private _tab: Tab = 'us';
   private _usTiles: MacroTile[] = [];
+  private _androidEuTiles: MacroTile[] = [];
   private _eurostat: GetEurostatCountryDataResponse | null = null;
   private _estrObs: { date: string; value: number }[] = [];
   private _china: GetChinaMacroSnapshotResponse | null = null;
@@ -224,8 +225,23 @@ export class MacroTilesPanel extends Panel {
         { id: 'fed', label: 'Fed Funds Rate', ...fed, lowerIsBetter: false, neutral: true, format: pctFmt, deltaUnit: 'pp' },
       ];
 
+      if (isAndroidIndependent()) {
+        const gdpObs = results['CLVMNACSCAB1GQEA19']?.observations ?? [];
+        const growth = (i: number): number | null => {
+          const a=gdpObs[i], b=gdpObs[i-1];
+          if(!a||!b||b.value<=0)return null;
+          const months=(Number(a.date.slice(0,4))-Number(b.date.slice(0,4)))*12+Number(a.date.slice(5,7))-Number(b.date.slice(5,7));
+          return months===3?100*(a.value/b.value-1):null;
+        };
+        this._androidEuTiles = [
+          {id:'eu-cpi',label:'Euro area HICP inflation (annual)',...cpiYoY(results['CP0000EZ19M086NEST']?.observations??[]),lowerIsBetter:true,format:pctFmt,deltaUnit:'pp'},
+          {id:'eu-un',label:'Euro area unemployment',...lastTwo(results['LRHUTTTTEZM156S']?.observations??[]),lowerIsBetter:true,format:pctFmt,deltaUnit:'pp'},
+          {id:'eu-gdp',label:'Euro area real GDP growth (quarterly)',value:growth(gdpObs.length-1),prior:growth(gdpObs.length-2),date:gdpObs[gdpObs.length-1]?.date??'',lowerIsBetter:false,format:pctFmt,deltaUnit:'pp'},
+          {id:'eu-estr',label:'Euro short-term rate',...lastTwo(this._estrObs),lowerIsBetter:false,neutral:true,format:pctFmt,deltaUnit:'pp'},
+        ];
+      }
       const hasUs = this._usTiles.some(t => t.value !== null);
-      const hasEu = this._eurostat !== null;
+      const hasEu = this._eurostat !== null || this._androidEuTiles.some(t=>t.value!==null);
       const hasChina = hasChinaMacroData(this._china);
       if (!hasUs && !hasEu && !hasChina) {
         if (!this._hasData) this.showError('Macro data unavailable', () => void this.fetchData());
@@ -293,6 +309,9 @@ export class MacroTilesPanel extends Panel {
   }
 
   private _buildEuBody(): string {
+    if (isAndroidIndependent()) {
+      return '<div class="macro-summary-grid">'+this._androidEuTiles.map(tileHtml).join('')+'</div><small>Source: FRED; series-specific euro area coverage and observation dates.</small>';
+    }
     if (!this._eurostat) {
       return '<div class="macro-summary-empty">Euro Area data unavailable</div>';
     }
