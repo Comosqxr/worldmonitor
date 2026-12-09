@@ -59,7 +59,7 @@ export const ANDROID_SECTOR_QUOTES = sectorConfig.sectors.map(s => publicQuote(s
 export const PREDICTION_URL = 'https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=50&order=volume24hr&ascending=false';
 export const FRED_STRESS_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=STLFSI4';
 export const FRED_CURVE_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1MO,DGS3MO,DGS6MO,DGS1,DGS2,DGS5,DGS10,DGS30&cosd=2024-01-01';
-export const FRED_MACRO_URLS = ['CPIAUCSL','GDP','UNRATE','FEDFUNDS'].map(id => 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id);
+export const FRED_MACRO_URLS = ['CPIAUCSL','GDP','UNRATE','FEDFUNDS','VIXCLS','BAMLH0A0HYM2','ICSA','MORTGAGE30US','T10Y2Y','M2SL','DGS10','WALCL','STLFSI4','CP0000EZ19M086NEST'].map(id => 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id);
 const directUrls = new Set([FRED_STRESS_URL,PREDICTION_URL,FRED_CURVE_URL,...FRED_MACRO_URLS,...ANDROID_SECTOR_QUOTES.map(s => s.url),USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
   ...COINBASE_PRODUCTS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url),...ANDROID_MARKET_QUOTES.map(p=>p.url),...ANDROID_COMMODITY_QUOTES.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
 
