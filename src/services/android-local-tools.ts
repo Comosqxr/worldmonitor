@@ -1,4 +1,5 @@
 /** Device-local alternatives to hosted premium tools. No paid API or account identity. */
+import { openMcpTools } from './android-mcp-tools';
 import { ANDROID_PRICE_HISTORY, USGS_URL, EONET_URL, NWS_URL, CISA_KEV_URL, getDirectSourceJson } from './android-direct-sources';
 import { getAndroidAdvisories, parseCisaKev } from './android-expanded-data';
 import { localKeywords, saveLocalKeywords, readLocalAlerts, readLocalHistory } from './android-local-history';
@@ -38,12 +39,12 @@ export function openAndroidLocalTools():void{
   `;document.head.append(style);
   dialog=element('dialog');dialog.id='wm-local-tools';dialog.setAttribute('aria-label','Independent analysis tools');
   const d=dialog;
-  const explanation=element('p','No subscription or API key. Historical news accumulates on this device (up to 90 days and 800 headlines per category). Hosted Pro databases and services are not connected.');
+  const explanation=element('p','No subscription or API key. Historical news accumulates on this device (up to 90 days and 800 headlines per category). Hosted Pro databases are not connected by default; optional MCP has separate account limits.');
   const nav=element('div'), body=element('section'), status=element('p');status.setAttribute('role','status');
   const close=button('Close',()=>d.close());
   d.append(element('h2','Independent analysis tools'),explanation,nav,status,body,close);document.body.append(d);
   let generation=0;
-  const panels=['News analyst','Regional trends','Public intelligence','Markets & backtest','Keyword alerts','Local data export'] as const;
+  const panels=['News analyst','Regional trends','Public intelligence','Markets & backtest','Keyword alerts','Local data export','Optional World Monitor MCP'] as const;
   let history:LocalHeadline[]=[];
   function error(e:unknown){return e instanceof Error?e.message:String(e);}
   function show(text:string){status.textContent=text;}
@@ -144,6 +145,8 @@ export function openAndroidLocalTools():void{
         const matches=await readLocalAlerts();if(version!==generation)return;result.replaceChildren(rowsList(matches,100));show(matches.length+' captured matching headlines. Alerts run while the dashboard refreshes, not when the app is closed.');
       },view));
       body.append(element('p','Up to 20 comma-separated keywords. New matches after each category baseline are logged on-device. No push service, email or external webhook.'),keywords,button('Save watchlist',()=>{try{const terms=saveLocalKeywords(keywords.value);show('Saved '+terms.length+' keywords.');}catch(e){show(error(e));}}),view,result);view.click();
+    }else if(which==='Optional World Monitor MCP'){
+      openMcpTools(body,show);
     }else{
       const out=element('textarea');out.readOnly=true;out.rows=10;out.setAttribute('aria-label','Exported local JSON');
       const download=button('Download JSON',()=>{if(!out.value){show('Generate JSON first.');return;}const url=URL.createObjectURL(new Blob([out.value],{type:'application/json'}));const a=element('a');a.href=url;a.download='worldmonitor-local-data.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);show('Download requested; if Android does not save it, select and copy the JSON.');});

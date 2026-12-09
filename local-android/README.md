@@ -103,3 +103,21 @@ For deeper inspection, open Chrome on Windows and navigate to `chrome://inspect/
 - Investigate the outstanding dependency audit finding and review the build before creating a signed release. Never embed paid-provider credentials.
 
 A passing debug APK is a milestone, not proof of every original dashboard feature. Restricted or backend-dependent data may need a permitted independent provider; do not bypass access controls.
+
+### Optional official MCP (experimental)
+
+From Independent analysis tools select **Optional World Monitor MCP**. Load the
+read-only catalog; the public source inventory can be queried without sign-in.
+For cached account data, sign in through the official browser consent screen,
+return to the app, load the catalog, check the allowance, select a tool and
+provide its JSON arguments. Explicitly confirm each metered request. The official
+free tier is five cached calls/day in up to three UTC-day request windows. No
+automatic data calls, API keys, write tools, or payment actions are included.
+
+The Android-only native plugin uses public-client OAuth authorization code +
+PKCE with a random local loopback callback. Tokens stay in process memory and
+are not written to disk or sent to the WebView. Disconnect attempts remote grant
+revocation; if it fails, revoke the connection from your World Monitor account.
+A process restart or token expiry requires another sign-in; use Disconnect
+before ending a session to revoke the grant. No local AI inference is provided
+by MCP. Android compilation and browser-consent flow require a device test.

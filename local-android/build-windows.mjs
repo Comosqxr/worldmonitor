@@ -105,10 +105,12 @@ const android=path.join(shell,'android');
 if(!fs.existsSync(android))run('npx --no-install cap add android',shell);
 run('npx --no-install cap sync android',shell);
 const activity=path.join(android,'app','src','main','java','org','wmcommunity','android','independent','MainActivity.java');
+fs.copyFileSync(path.join(root,'local-android','java','WorldMonitorMcpPlugin.java'),path.join(path.dirname(activity),'WorldMonitorMcpPlugin.java'));
 fs.writeFileSync(activity,`package org.wmcommunity.android.independent;
 import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override public void onCreate(android.os.Bundle savedInstanceState) {
+        registerPlugin(WorldMonitorMcpPlugin.class);
         super.onCreate(savedInstanceState);
         if (getBridge() != null && getBridge().getWebView() != null) {
             android.content.SharedPreferences prefs = getSharedPreferences("wm_build", MODE_PRIVATE);
