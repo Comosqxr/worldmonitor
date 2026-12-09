@@ -1,4 +1,5 @@
 import { Panel } from './Panel';
+import { isAndroidIndependent, getDirectSourceJson, US_DEBT_URL } from '@/services/android-direct-sources';
 import { getNationalDebtData, type NationalDebtEntry } from '@/services/economic';
 import { escapeHtml, unsafeRawHtml } from '@/utils/sanitize';
 
@@ -170,6 +171,14 @@ export class NationalDebtPanel extends Panel {
     this.showLoadingState();
 
     try {
+      if (isAndroidIndependent()) {
+        const { parseTreasuryDebt } = await import('@/services/android-expanded-data');
+        const sample = parseTreasuryDebt(await getDirectSourceJson(US_DEBT_URL));
+        if (!this.element?.isConnected) return;
+        this.setCount(sample.count);
+        this.setSafeContent(unsafeRawHtml('<div class="debt-panel-container"><strong>US Treasury — reported public debt</strong><ul>'+sample.examples.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul><small>Global coverage unavailable in independent mode.</small></div>', 'legacy Panel.setContent() migration'));
+        return;
+      }
       const data = await getNationalDebtData();
       if (!this.element?.isConnected) {
         this.queueRefreshWhenConnected();
