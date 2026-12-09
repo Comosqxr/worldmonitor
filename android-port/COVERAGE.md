@@ -128,3 +128,18 @@ USGS, NASA EONET and US NWS; Coinbase USD prices; ECB EUR reference rates; Bank 
 ## Complete coverage dependencies
 
 See SELF_HOSTING.md and .env.example for the original server/Redis/seed jobs and third-party credentials. The upstream API requires an appropriate user API plan for direct authenticated API requests. Paid desktop keys are different from API keys. Full parity also requires each original panel and variant, provider terms, native lifecycle, licensing, and physical Android validation. Do not interpret a successful compilation as a full coverage test.
+
+
+## Android regional languages
+
+The independent public HTTPS list includes 74 additional regional feeds (including
+BBC Punjabi, Urdu, Tamil, Telugu, Gujarati, Marathi, Pashto, Swahili, Hausa and
+Amharic). Existing source limits and user switches still apply; at most 80
+sources can be enabled under the inherited free-tier cap. Source selection
+prioritizes the original direct feeds and then interleaves geographic regions.
+Language labels are publisher/catalog metadata; original text and provider
+publication dates are kept. At least one available headline per enabled
+language is reserved before filling the panel with the newest articles.
+Availability, timestamp quality, geographic relevance and time-range filters
+can still leave gaps. This is not a guarantee of coverage of every language
+or of playback/device verification.

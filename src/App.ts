@@ -1,5 +1,5 @@
 import { bindAndroidNewsRefresh } from '@/services/android-source-diagnostics';
-import { androidDirectNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
+import { androidDirectNewsNames, androidRegionalNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
 import type { Monitor, PanelConfig, MapLayers } from '@/types';
 import { WEB_APP_ORIGIN } from '@/config/web-origin';
 import {
@@ -1797,6 +1797,19 @@ export class App {
       const panelsSaved=saveToStorage(STORAGE_KEYS.panels,panelSettings);
       if(saved&&panelsSaved)safeStorageSetChecked('wm-android-news-repair-v1','done');
       if(!saved)sessionDisabledSources=repaired;
+    }
+    // Newly supported regional publishers were previously unusable on Android.
+    // Enable them once, without resetting existing direct-feed preferences.
+    if (isAndroidIndependent() && !safeStorageGet('wm-android-regional-news-v1')) {
+      const previous = sessionDisabledSources ?? loadFromStorage<string[]>(STORAGE_KEYS.disabledFeeds, []);
+      const regional = androidRegionalNewsNames();
+      const repaired = previous.filter(name => !regional.has(name));
+      if (sessionDisabledSources !== undefined) {
+        sessionDisabledSources = repaired;
+        for (const name of previous) if (regional.has(name)) sessionSourceEdits.set(name, false);
+      }
+      if (saveToStorage(STORAGE_KEYS.disabledFeeds, repaired)) safeStorageSetChecked('wm-android-regional-news-v1', 'done');
+      else sessionDisabledSources = repaired;
     }
     const disabledSources = new Set(sessionDisabledSources ?? loadFromStorage<string[]>(STORAGE_KEYS.disabledFeeds, []));
 

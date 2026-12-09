@@ -2616,7 +2616,7 @@ export class DataLoaderManager implements AppModule {
 
     // Fire digest fetch early, but do not let a slow digest stall the category
     // first paint. Fast digests still take the optimized digest-backed path.
-    const digestPromise = this.tryFetchDigest().catch((error) => {
+    const digestPromise = (isAndroidIndependent() && !this.hydratesPanel('intel', ['full']) ? Promise.resolve(null) : this.tryFetchDigest()).catch((error) => {
       console.warn('[News] Digest fetch failed before category load:', error);
       return null;
     });
@@ -2640,7 +2640,7 @@ export class DataLoaderManager implements AppModule {
     // post-toggle set for a load that used the pre-toggle one.
     const disabledAtLoadStart = new Set(this.ctx.disabledSources);
 
-    const maxCategoryConcurrency = SITE_VARIANT === 'tech' ? 4 : 5;
+    const maxCategoryConcurrency = isAndroidIndependent() ? categories.length : SITE_VARIANT === 'tech' ? 4 : 5;
     const loadsIntel = this.hydratesPanel('intel', ['full']);
     const categoryConcurrency = Math.max(1, Math.min(maxCategoryConcurrency, categories.length));
     const categoryServedStale = new Map<string, boolean>();

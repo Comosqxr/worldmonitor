@@ -5,60 +5,13 @@
  */
 import type { NewsItem } from '@/types';
 import { nativePublicResponse } from './android-public-data';
+import { ANDROID_NEWS_FEEDS, isAndroidIndependent } from '../config/android-news-feeds';
+export { ANDROID_NEWS_FEEDS, androidDirectNewsNames, androidRegionalNewsNames, isAndroidIndependent } from '../config/android-news-feeds';
 
 export const USGS_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson';
 export const NWS_URL = 'https://api.weather.gov/alerts/active';
 export const EONET_URL = 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=30&limit=200';
 
-export const ANDROID_NEWS_FEEDS: Record<string, readonly {name: string; url: string}[]> = {
-  politics: [
-    {name:'BBC World',url:'https://feeds.bbci.co.uk/news/world/rss.xml'},
-    {name:'Guardian World',url:'https://www.theguardian.com/world/rss'},
-    {name:'NPR World',url:'https://feeds.npr.org/1004/rss.xml'},
-  ],
-  us: [
-    {name:'NPR News',url:'https://feeds.npr.org/1001/rss.xml'},
-    {name:'PBS NewsHour',url:'https://www.pbs.org/newshour/feeds/rss/headlines'},
-    {name:'CBC News',url:'https://www.cbc.ca/webfeed/rss/rss-world'},
-  ],
-  europe: [
-    {name:'DW News',url:'https://rss.dw.com/xml/rss-en-all'},
-    {name:'BBC UK',url:'https://feeds.bbci.co.uk/news/uk/rss.xml'},
-    {name:'Guardian UK',url:'https://www.theguardian.com/uk-news/rss'},
-  ],
-  middleeast: [
-    {name:'BBC Middle East',url:'https://feeds.bbci.co.uk/news/world/middle_east/rss.xml'},
-    {name:'Al Jazeera',url:'https://www.aljazeera.com/xml/rss/all.xml'},
-    {name:'Guardian ME',url:'https://www.theguardian.com/world/middleeast/rss'},
-  ],
-  africa: [
-    {name:'Guardian Africa',url:'https://www.theguardian.com/world/africa/rss'},
-    {name:'BBC Africa',url:'https://feeds.bbci.co.uk/news/world/africa/rss.xml'},
-  ],
-  latam: [
-    {name:'BBC Latin America',url:'https://feeds.bbci.co.uk/news/world/latin_america/rss.xml'},
-    {name:'Guardian Americas',url:'https://www.theguardian.com/world/americas/rss'},
-  ],
-  asia: [
-    {name:'BBC Asia',url:'https://feeds.bbci.co.uk/news/world/asia/rss.xml'},
-    {name:'Guardian Australia',url:'https://www.theguardian.com/australia-news/rss'},
-  ],
-  tech: [
-    {name:'Hacker News',url:'https://hnrss.org/frontpage'},
-    {name:'Ars Technica',url:'https://feeds.arstechnica.com/arstechnica/technology-lab'},
-  ],
-  finance: [
-    {name:'CNBC',url:'https://www.cnbc.com/id/100003114/device/rss/rss.html'},
-    {name:'Financial Times',url:'https://www.ft.com/rss/home'},
-  ],
-  science: [
-    {name:'BBC Science',url:'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml'},
-    {name:'Guardian Science',url:'https://www.theguardian.com/science/rss'},
-  ],
-};
-export function androidDirectNewsNames(): Set<string> {
-  return new Set(Object.values(ANDROID_NEWS_FEEDS).flat().map(f=>f.name));
-}
 export function selectAndroidNewsNames(category:string,disabled:ReadonlySet<string>):Set<string>{
   return new Set((ANDROID_NEWS_FEEDS[category]??[]).map(f=>f.name).filter(name=>!disabled.has(name)));
 }
@@ -88,10 +41,6 @@ export const US_DEBT_URL = 'https://api.fiscaldata.treasury.gov/services/api/fis
 export const CISA_KEV_URL = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
 const directUrls = new Set([USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
   ...COINBASE_PRODUCTS.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
-
-export function isAndroidIndependent(): boolean {
-  return typeof location !== 'undefined' && location.origin === 'https://wm-local.invalid';
-}
 
 export function isDirectSourceUrl(url: string): boolean {
   return directUrls.has(url);
@@ -194,7 +143,7 @@ export async function getDirectSourceJson(url: string): Promise<unknown> {
   return JSON.parse(await getDirectSourceText(url));
 }
 
-export function parseAndroidRss(text: string, source: string): NewsItem[] {
+export function parseAndroidRss(text: string, source: string, lang = "en"): NewsItem[] {
   const doc=new DOMParser().parseFromString(text,'text/xml');
   if(doc.querySelector('parsererror') || !['rss','feed','RDF'].includes(doc.documentElement.localName))
     throw new Error('Invalid RSS/Atom response');
@@ -206,12 +155,14 @@ export function parseAndroidRss(text: string, source: string): NewsItem[] {
       row.querySelector('link[href]')?.getAttribute('href') ?? row.querySelector('link')?.textContent ?? '').trim();
     let safeLink:URL;
     try {safeLink=new URL(link);}catch{continue;}
+    if(source === 'Asahi Shimbun' && safeLink.protocol === 'http:' && safeLink.hostname === 'www.asahi.com' && !safeLink.port)
+      safeLink.protocol = 'https:';
     if(!title||safeLink.protocol!=='https:'||safeLink.username||safeLink.password)continue;
     const rawDate=row.querySelector('pubDate, published, updated')?.textContent ??
-      row.getElementsByTagName('dc:date')[0]?.textContent ?? '';
+      row.getElementsByTagName('dc:date')[0]?.textContent ?? row.getElementsByTagNameNS('http://purl.org/dc/elements/1.1/', 'date')[0]?.textContent ?? '';
     const timestamp=Date.parse(rawDate);
     const valid=Number.isFinite(timestamp)&&timestamp>0&&timestamp<=Date.now()+3600_000;
-    result.push({source,title,link:safeLink.href,pubDate:new Date(valid?timestamp:0),
+    result.push({source,title,lang,link:safeLink.href,pubDate:new Date(valid?timestamp:0),
       pubDateMissing:!valid,isAlert:false,credibilityUnassessed:true});
   }
   return result;
@@ -220,7 +171,13 @@ export async function loadAndroidNews(category:string,enabled:ReadonlySet<string
   items:NewsItem[]; attempted:number; succeeded:number; failures:string[]; fetchedAt:number;
 }>{
   const feeds=(ANDROID_NEWS_FEEDS[category]??[]).filter(f=>enabled.has(f.name));
-  const results=await Promise.allSettled(feeds.map(async f=>parseAndroidRss(await getDirectSourceText(f.url,{refresh}),f.name)));
+  // Submit at most two requests per category at a time, so a large regional
+  // catalog cannot put later geographic and topic panels behind its entire queue.
+  const results: PromiseSettledResult<NewsItem[]>[] = [];
+  for (let i = 0; i < feeds.length; i += 2) {
+    results.push(...await Promise.allSettled(feeds.slice(i,i+2).map(async f =>
+      parseAndroidRss(await getDirectSourceText(f.url,{refresh}),f.name,f.lang))));
+  }
   const items=new Map<string,NewsItem>();
   const failures:string[]=[];
   let succeeded=0;
@@ -232,6 +189,25 @@ export async function loadAndroidNews(category:string,enabled:ReadonlySet<string
     fetchedTimes.push(directSourceFetchedAt(feeds[i]!.url));
     for(const item of r.value)if(!items.has(item.link))items.set(item.link,item);
   }
-  return {items:[...items.values()].sort((a,b)=>b.pubDate.getTime()-a.pubDate.getTime()).slice(0,40),
+  return {items:selectMultilingualHeadlines([...items.values()]),
     attempted:feeds.length,succeeded,failures,fetchedAt:fetchedTimes.length?Math.min(...fetchedTimes):0};
+}
+
+// Keep the most recent available story per configured language before filling
+// the remaining slots by recency. The final list is always newest-first.
+export function selectMultilingualHeadlines(items: readonly NewsItem[]): NewsItem[] {
+  const sorted = [...items].sort((a,b)=>b.pubDate.getTime()-a.pubDate.getTime());
+  const languages = new Set<string>();
+  const selected = new Set<NewsItem>();
+  for (const item of sorted) {
+    const lang = item.lang ?? 'en';
+    if (languages.has(lang)) continue;
+    languages.add(lang);
+    selected.add(item);
+  }
+  for (const item of sorted) {
+    if (selected.size >= Math.max(40, languages.size)) break;
+    selected.add(item);
+  }
+  return sorted.filter(item => selected.has(item));
 }

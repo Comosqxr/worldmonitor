@@ -1,4 +1,4 @@
-import { androidDirectNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
+import { ANDROID_NEWS_FEEDS, androidDirectNewsNames, isAndroidIndependent } from './android-news-feeds';
 import countryCoverageOptIns from '../../shared/country-news-opt-ins.json';
 import publisherDirectOptIns from '../../shared/publisher-direct-opt-ins.json';
 import { SITE_VARIANT } from './variant';
@@ -27,6 +27,17 @@ export function digestEditionsFor(category: string): string[] {
 }
 
 export const FULL_FEEDS_META: Record<string, FeedMeta[]> = browserCategoryFeedMeta(BROWSER_CATALOG_META, 'full');
+// Android-only public feeds must also be visible to source settings and count
+// toward the existing source cap. Do not change the web or server catalog.
+if (isAndroidIndependent()) {
+  for (const [category, feeds] of Object.entries(ANDROID_NEWS_FEEDS)) {
+    const existing = FULL_FEEDS_META[category] ?? [];
+    const known = new Set(existing.map(feed => feed.name));
+    FULL_FEEDS_META[category] = [...existing, ...feeds.filter(feed => !known.has(feed.name))
+      .map(({name,lang}) => ({name,lang}))];
+  }
+}
+
 const TECH_FEEDS_META: Record<string, FeedMeta[]> = browserCategoryFeedMeta(BROWSER_CATALOG_META, 'tech');
 const FINANCE_FEEDS_META: Record<string, FeedMeta[]> = browserCategoryFeedMeta(BROWSER_CATALOG_META, 'finance');
 const HAPPY_FEEDS_META: Record<string, FeedMeta[]> = browserCategoryFeedMeta(BROWSER_CATALOG_META, 'happy');
