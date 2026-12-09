@@ -182,3 +182,43 @@ The local selection is persisted without reapplying the hosted free cap.
 Large selections can take longer to refresh; diagnostics sample up to 80.
 Hosted AI, historical data, premium analytics, remote API keys, and paid alert
 services are not provided by this change. No claim of Pro entitlement is made.
+
+## Independent analysis tools (Direct feeds → Independent analysis tools)
+
+The workspace is installed only on the independent Android origin. No hosted
+Pro credential, entitlement, or endpoint is enabled.
+
+- **News analyst:** searchable original-language headline metadata, extractive
+  source-linked brief, and optional existing Transformers.js/ONNX
+  Flan-T5-small model (Apache-2.0; first use downloads model/runtime files;
+  device support and inference are not yet verified, English headline input
+  only in this workspace). Generated summaries may be wrong; source links are
+  provided. This is not the hosted chat analyst.
+- **Local archive:** captures successful direct news panel results from now on;
+  up to 90 days from first collection and 800 entries per category, whichever
+  limit is reached first. No backfill of the hosted archive; saved in browser
+  storage where available. News is limited to already loaded/public headlines.
+- **Regional trends:** compare observed headline volumes by publisher date for
+  adjacent 24-hour windows. Coverage changes affect counts; this is not a
+  geopolitical forecast, event count or risk probability.
+- **Public intelligence:** USGS, NASA EONET, US NWS, CISA KEV, and public
+  health/travel advisories, with per-provider errors shown.
+- **Market analysis and backtest:** fixed 10 equity/ETF symbols from public
+  Yahoo Finance historical charts and six Coinbase crypto pairs; user-provided
+  Date,Close CSV is an independent fallback. Latest historical observation,
+  20-session mean comparison, prior-close moving-average simulation, buy/hold
+  benchmark and drawdown; explicit 10 bps assumed fee. No trading or advice.
+  An AAPL and BTC-USD endpoint sample returned actual history from the test
+  environment. Remaining instruments and phone transport are unverified.
+- **Keyword alerts:** 20 locally saved keywords, deduplicated foreground
+  matches on successful refreshes, with a badge and local alert log.
+  No background push, SMS, email or webhook delivery.
+- **Local data export:** JSON snapshot of stored headlines and alerts; Android
+  may require manual copy if the WebView does not support blob downloads.
+  No network-accessible API or continuously running webhook server.
+
+The open-source implementation provides several useful alternatives, not
+full hosted Pro parity. Reliable predictive AI, historical licensed data,
+always-on delivery, and externally reachable APIs still require independent
+infrastructure or appropriate providers. No paywall or provider denial is
+bypassed. Respect source terms when exporting or sharing data.

@@ -112,7 +112,14 @@ export function installAndroidSourceDiagnostics():void {
     close.type='button';close.textContent='Close';
     const results=document.createElement('div');
     results.setAttribute('aria-live','polite');
-    dialog.append(heading,note,refresh,refreshStatus,check,close,results);
+    const localTools=document.createElement('button');
+    localTools.type='button';localTools.textContent='Independent analysis tools';
+    localTools.addEventListener('click',()=>{void import('./android-local-tools').then(m=>{dialog.close();m.openAndroidLocalTools();}).catch(e=>{refreshStatus.textContent='Tools unavailable: '+String(e);});});
+    window.addEventListener('wm-android-local-alert',()=>{
+      launcher.textContent='Direct feeds • new alert';
+      localTools.textContent='Independent analysis tools • new alert';
+    });
+    dialog.append(heading,note,refresh,refreshStatus,localTools,check,close,results);
     document.body.append(launcher,dialog);
     let running=false;
     const run=async()=>{

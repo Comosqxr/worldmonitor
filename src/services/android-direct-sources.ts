@@ -39,8 +39,13 @@ export const BOC_FX_URL = 'https://www.bankofcanada.ca/valet/observations/group/
 export const ECB_FX_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
 export const US_DEBT_URL = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=1';
 export const CISA_KEV_URL = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
+// Public daily market history, limited to a fixed personal-use instrument list.
+export const ANDROID_PRICE_HISTORY = [
+  ...['AAPL','MSFT','NVDA','AMZN','GOOGL','SPY','QQQ','RY.TO','TD.TO','XIU.TO'].map(symbol=>({symbol,provider:'Yahoo Finance',url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=6mo&interval=1d'})),
+  ...COINBASE_PRODUCTS.map(p=>({symbol:p.symbol+'-USD',provider:'Coinbase',url:'https://api.exchange.coinbase.com/products/'+p.symbol+'-USD/candles?granularity=86400'})),
+];
 const directUrls = new Set([USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
-  ...COINBASE_PRODUCTS.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
+  ...COINBASE_PRODUCTS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
 
 export function isDirectSourceUrl(url: string): boolean {
   return directUrls.has(url);
@@ -128,7 +133,7 @@ export async function getDirectSourceText(url: string, options:{refresh?:boolean
   // refresh a successful feed inside the one-minute publisher cooldown.
   if(cached?.pending)return cached.promise;
   if(cached&&cached.expires>now&&(!options.refresh||cached.failed||now-cached.fetchedAt<MANUAL_MIN_AGE_MS))return cached.promise;
-  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,...WB_PUBLIC_INDICATORS.map(p=>p.url)].includes(url)?60:5)*60_000;
+  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,...WB_PUBLIC_INDICATORS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url)].includes(url)?60:5)*60_000;
   const entry:CacheEntry={expires:now+ttl,startedAt:now,fetchedAt:0,pending:true,failed:false,promise:fetchText(url,!!options.refresh)};
   cache.set(url,entry);
   void entry.promise.then(()=>{

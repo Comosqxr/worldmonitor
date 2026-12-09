@@ -1,3 +1,4 @@
+import { archiveAndroidHeadlines } from '@/services/android-local-history';
 import { recordAndroidNewsOutcome, readAndroidNewsOutcome, applyAndroidNewsOutcome } from '@/services/android-news-outcome';
 import { ANDROID_NEWS_FEEDS, isAndroidIndependent, loadAndroidNews, selectAndroidNewsNames } from '@/services/android-direct-sources';
 import type { AppContext, AppModule } from '@/app/app-context';
@@ -1964,6 +1965,7 @@ export class DataLoaderManager implements AppModule {
         });
         recordSelectedFreshness(failed&&items.length>0);
         this.setNewsRefreshDegraded(category,failed||direct.succeeded<direct.attempted);
+        if (!failed) archiveAndroidHeadlines(category,direct.items);
         this.renderNewsForCategory(category,items);
         this.ctx.statusPanel?.updateFeed(category.charAt(0).toUpperCase()+category.slice(1),{
           status:failed?'error':'ok',itemCount:items.length,...(failed?{errorMessage:error}:{})
