@@ -1,3 +1,5 @@
+import { BROWSER_NEWS_CATALOG } from './news-catalog.browser.generated';
+
 /** Regional publisher feeds verified to return RSS/Atom without redirects.
  * Existing catalog sources plus verified BBC language editions for Android;
  * no proxy credentials or new server endpoints.
@@ -127,21 +129,62 @@ const BASE_ANDROID_NEWS_FEEDS: Record<string, readonly AndroidFeed[]> = {
     {name:'Guardian Science',url:'https://www.theguardian.com/science/rss'},
   ],
 };
-// Preserve the existing direct sources first, then distribute regional additions
-// fairly when the inherited free-tier source cap is applied.
+// Use the website's own public endpoints, including public Google News RSS.
+// Keep known working Android overrides; exclude relative/backend URLs and credentials.
+const CATALOG_ANDROID_NEWS_FEEDS: Record<string, AndroidFeed[]> = {};
+for (const [category, feeds] of Object.entries(BROWSER_NEWS_CATALOG.editions.full!)) {
+  const existing = new Set([
+    ...(BASE_ANDROID_NEWS_FEEDS[category] ?? []).map(f => f.name),
+    ...ANDROID_REGIONAL_NEWS_FEEDS.filter(f => f.category === category).map(f => f.name as string),
+  ]);
+  CATALOG_ANDROID_NEWS_FEEDS[category] = feeds.flatMap(feed => {
+    if (existing.has(feed.name)) return [];
+    const edition = typeof feed.url === 'string' ? undefined :
+      (feed.lang && feed.url[feed.lang] ? feed.lang : feed.url.en ? 'en' : Object.keys(feed.url)[0]);
+    const url = typeof feed.url === 'string' ? feed.url : edition ? feed.url[edition] : undefined;
+    if (!url) return [];
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return [];
+    } catch { return []; }
+    existing.add(feed.name);
+    return [{ name: feed.name, url, lang: feed.lang || edition }];
+  });
+}
+
 export const ANDROID_NEWS_FEEDS: Record<string, readonly AndroidFeed[]> = Object.fromEntries(
-  Object.entries(BASE_ANDROID_NEWS_FEEDS).map(([category, feeds]) => [
-    category, [...feeds, ...ANDROID_REGIONAL_NEWS_FEEDS.filter(f => f.category === category)],
+  Object.keys(CATALOG_ANDROID_NEWS_FEEDS).map(category => [
+    category, [...(BASE_ANDROID_NEWS_FEEDS[category] ?? []),
+      ...ANDROID_REGIONAL_NEWS_FEEDS.filter(f => f.category === category),
+      ...CATALOG_ANDROID_NEWS_FEEDS[category]!],
   ]),
 );
+
+// Retain the existing cross-region baseline, prioritize requested major outlets,
+// and protect the native-language sources confirmed working on the device.
+const PRIORITY_PUBLIC_NEWS = [
+  'Reuters World', 'Reuters US', 'AP News', 'CTV News', 'Toronto Star',
+  'Global News', 'CP24', 'CNN World', 'CBS News', 'NBC News',
+  'Reuters Asia', 'South China Morning Post', 'The Hindu', 'Japan Times',
+  'Reuters LatAm', 'France 24', 'EuroNews', 'Al Arabiya', 'Reuters Business',
+  'The Verge', 'Reuters Science', 'Nature News',
+  'Chosun Ilbo', 'ANTARA News',
+];
+export function androidRegionalNewsNames(): Set<string> {
+  return new Set(ANDROID_REGIONAL_NEWS_FEEDS.map(f => f.name));
+}
+export function androidCatalogNewsNames(): Set<string> {
+  const previous = new Set([...Object.values(BASE_ANDROID_NEWS_FEEDS).flat().map(f => f.name),
+    ...androidRegionalNewsNames()]);
+  return new Set(Object.values(CATALOG_ANDROID_NEWS_FEEDS).flat().map(f => f.name).filter(name => !previous.has(name)));
+}
 export function androidDirectNewsNames(): Set<string> {
   return new Set([
     ...Object.values(BASE_ANDROID_NEWS_FEEDS).flat().map(f => f.name),
-    ...ANDROID_REGIONAL_NEWS_FEEDS.map(f => f.name),
+    ...PRIORITY_PUBLIC_NEWS,
+    ...androidRegionalNewsNames(),
+    ...androidCatalogNewsNames(),
   ]);
-}
-export function androidRegionalNewsNames(): Set<string> {
-  return new Set(ANDROID_REGIONAL_NEWS_FEEDS.map(f => f.name));
 }
 
 export function isAndroidIndependent(): boolean {

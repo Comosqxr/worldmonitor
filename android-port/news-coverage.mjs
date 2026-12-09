@@ -14,7 +14,8 @@ assert(!selectAndroidNewsNames('politics',new Set(['BBC World'])).has('BBC World
 console.log('Source selection / cap regression checks passed');
 let failed=0,loaded=0;
 for(const [category,feeds] of Object.entries(ANDROID_NEWS_FEEDS)){
-  const result=await loadAndroidNews(category,new Set(feeds.map(f=>f.name)));
+  if(!feeds.some(f=>cap.keep.has(f.name)))continue;
+  const result=await loadAndroidNews(category,cap.keep);
   console.log(category+': '+(result.items.length?'PASS':'FAIL')+' articles='+result.items.length+' publishers='+result.succeeded+'/'+result.attempted);
   for(const e of result.failures)console.log('  '+e);
   if(result.items.length)loaded++;else failed++;

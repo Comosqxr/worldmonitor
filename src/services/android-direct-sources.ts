@@ -6,7 +6,7 @@
 import type { NewsItem } from '@/types';
 import { nativePublicResponse } from './android-public-data';
 import { ANDROID_NEWS_FEEDS, isAndroidIndependent } from '../config/android-news-feeds';
-export { ANDROID_NEWS_FEEDS, androidDirectNewsNames, androidRegionalNewsNames, isAndroidIndependent } from '../config/android-news-feeds';
+export { ANDROID_NEWS_FEEDS, androidDirectNewsNames, androidRegionalNewsNames, androidCatalogNewsNames, isAndroidIndependent } from '../config/android-news-feeds';
 
 export const USGS_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson';
 export const NWS_URL = 'https://api.weather.gov/alerts/active';
@@ -143,7 +143,7 @@ export async function getDirectSourceJson(url: string): Promise<unknown> {
   return JSON.parse(await getDirectSourceText(url));
 }
 
-export function parseAndroidRss(text: string, source: string, lang = "en"): NewsItem[] {
+export function parseAndroidRss(text: string, source: string, lang = "en", feedUrl?: string): NewsItem[] {
   const doc=new DOMParser().parseFromString(text,'text/xml');
   if(doc.querySelector('parsererror') || !['rss','feed','RDF'].includes(doc.documentElement.localName))
     throw new Error('Invalid RSS/Atom response');
@@ -162,7 +162,11 @@ export function parseAndroidRss(text: string, source: string, lang = "en"): News
       row.getElementsByTagName('dc:date')[0]?.textContent ?? row.getElementsByTagNameNS('http://purl.org/dc/elements/1.1/', 'date')[0]?.textContent ?? '';
     const timestamp=Date.parse(rawDate);
     const valid=Number.isFinite(timestamp)&&timestamp>0&&timestamp<=Date.now()+3600_000;
-    result.push({source,title,lang,link:safeLink.href,pubDate:new Date(valid?timestamp:0),
+    // Google News RSS identifies the actual publisher in its item source element.
+    const publisher = feedUrl && new URL(feedUrl).hostname === 'news.google.com'
+      ? (row.querySelector('source')?.textContent ?? '').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,150)
+      : '';
+    result.push({source,title,lang,...(publisher ? {publisher} : {}),link:safeLink.href,pubDate:new Date(valid?timestamp:0),
       pubDateMissing:!valid,isAlert:false,credibilityUnassessed:true});
   }
   return result;
@@ -176,7 +180,7 @@ export async function loadAndroidNews(category:string,enabled:ReadonlySet<string
   const results: PromiseSettledResult<NewsItem[]>[] = [];
   for (let i = 0; i < feeds.length; i += 2) {
     results.push(...await Promise.allSettled(feeds.slice(i,i+2).map(async f =>
-      parseAndroidRss(await getDirectSourceText(f.url,{refresh}),f.name,f.lang))));
+      parseAndroidRss(await getDirectSourceText(f.url,{refresh}),f.name,f.lang,f.url))));
   }
   const items=new Map<string,NewsItem>();
   const failures:string[]=[];

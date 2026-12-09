@@ -1,5 +1,5 @@
 import { bindAndroidNewsRefresh } from '@/services/android-source-diagnostics';
-import { androidDirectNewsNames, androidRegionalNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
+import { androidDirectNewsNames, androidRegionalNewsNames, androidCatalogNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
 import type { Monitor, PanelConfig, MapLayers } from '@/types';
 import { WEB_APP_ORIGIN } from '@/config/web-origin';
 import {
@@ -1811,6 +1811,19 @@ export class App {
       if (saveToStorage(STORAGE_KEYS.disabledFeeds, repaired)) safeStorageSetChecked('wm-android-regional-news-v1', 'done');
       else sessionDisabledSources = repaired;
     }
+    // Enable newly supported public catalog sources once; the tier reconciliation
+    // below still applies the existing cap and preserves prior publisher choices.
+    if (isAndroidIndependent() && !safeStorageGet('wm-android-public-catalog-v1')) {
+      const previous = sessionDisabledSources ?? loadFromStorage<string[]>(STORAGE_KEYS.disabledFeeds, []);
+      const added = androidCatalogNewsNames();
+      const repaired = previous.filter(name => !added.has(name));
+      if (sessionDisabledSources !== undefined) {
+        sessionDisabledSources = repaired;
+        for (const name of previous) if (added.has(name)) sessionSourceEdits.set(name, false);
+      }
+      if (saveToStorage(STORAGE_KEYS.disabledFeeds, repaired)) safeStorageSetChecked('wm-android-public-catalog-v1', 'done');
+      else sessionDisabledSources = repaired;
+    }
     const disabledSources = new Set(sessionDisabledSources ?? loadFromStorage<string[]>(STORAGE_KEYS.disabledFeeds, []));
 
     // Build shared state object
@@ -3267,7 +3280,7 @@ export class App {
 
     // Independent refresh must not wait for backend-dependent bootstrap fan-out.
     if(isAndroidIndependent()){
-      bindAndroidNewsRefresh(()=>this.dataLoader.refreshAndroidNews(true),this.lifecycleController.signal);
+      bindAndroidNewsRefresh(()=>this.dataLoader.refreshAndroidNews(true),this.lifecycleController.signal,()=>this.state.disabledSources);
       this.refreshScheduler.scheduleRefresh('news',()=>this.dataLoader.refreshAndroidNews(true),5*60_000);
     }
     // Phase 6: Data loading

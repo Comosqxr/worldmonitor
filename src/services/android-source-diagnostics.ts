@@ -1,6 +1,7 @@
+import { FREE_MAX_SOURCES } from '../config/panels';
 import { expandedProbes } from './android-expanded-data';
 import {
-  ANDROID_NEWS_FEEDS, EONET_URL, NWS_URL, USGS_URL, getDirectSourceJson,
+  ANDROID_NEWS_FEEDS, androidDirectNewsNames, EONET_URL, NWS_URL, USGS_URL, getDirectSourceJson,
   getDirectSourceText, isAndroidIndependent, parseAndroidRss,
 } from './android-direct-sources';
 
@@ -16,14 +17,19 @@ function stringValue(value: unknown): string {
   return typeof value==='string' ? value.slice(0,300) : '';
 }
 
-export const probes: Probe[] = [
-  ...Object.values(ANDROID_NEWS_FEEDS).flat().map(feed=>({
+function newsProbes(): Probe[] {
+  const disabled = getDisabledSources?.();
+  const enabled = new Set([...androidDirectNewsNames()].filter(name => !disabled?.has(name)).slice(0, FREE_MAX_SOURCES));
+  const unique = new Map(Object.values(ANDROID_NEWS_FEEDS).flat().filter(f=>enabled.has(f.name)).map(f=>[f.name,f]));
+  return [...unique.values()].map(feed=>({
     label:feed.name,
     async load(){
-      const items=parseAndroidRss(await getDirectSourceText(feed.url),feed.name);
+      const items=parseAndroidRss(await getDirectSourceText(feed.url),feed.name,feed.lang,feed.url);
       return {count:items.length,examples:items.slice(0,3).map(item=>item.title)};
     },
-  })),
+  }));
+}
+const probes: Probe[] = [
   ...expandedProbes,
   {label:'USGS - global earthquakes (M4.5+, seven days)',async load(){
     const rows=jsonRows(await getDirectSourceJson(USGS_URL),'features');
@@ -45,10 +51,11 @@ export const probes: Probe[] = [
   }},
 ];
 
+let getDisabledSources: (()=>ReadonlySet<string>)|null=null;
 let refreshNews:(()=>Promise<void>)|null=null;
-export function bindAndroidNewsRefresh(handler:()=>Promise<void>,signal:AbortSignal):void{
-  refreshNews=handler;
-  signal.addEventListener('abort',()=>{if(refreshNews===handler)refreshNews=null;},{once:true});
+export function bindAndroidNewsRefresh(handler:()=>Promise<void>,signal:AbortSignal,disabled:()=>ReadonlySet<string>):void{
+  refreshNews=handler;getDisabledSources=disabled;
+  signal.addEventListener('abort',()=>{if(refreshNews===handler){refreshNews=null;getDisabledSources=null;}},{once:true});
 }
 
 export function installAndroidSourceDiagnostics():void {
@@ -77,7 +84,7 @@ export function installAndroidSourceDiagnostics():void {
     const heading=document.createElement('h2');
     heading.id='android-direct-feed-heading';heading.textContent='Independent live feeds';
     const note=document.createElement('p');
-    note.textContent='Checks real public sources using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Adding a panel from More does not install its data provider. Other original panels may still require a separate licensed feed or backend.';
+    note.textContent='Checks enabled public news sources (up to the standard source cap) and other public data using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Adding a panel from More does not install its data provider. Other original panels may still require a separate licensed feed or backend.';
     const check=document.createElement('button');
     check.type='button';check.textContent='Check feeds';
     const refresh=document.createElement('button');
@@ -112,7 +119,7 @@ export function installAndroidSourceDiagnostics():void {
       if(running)return;
       running=true;check.disabled=true;results.replaceChildren();
       try{
-        await Promise.all(probes.map(async probe=>{
+        await Promise.all([...newsProbes(),...probes].map(async probe=>{
           const card=document.createElement('section');
           const name=document.createElement('strong');name.textContent=probe.label;
           const status=document.createElement('small');status.textContent='Checking...';

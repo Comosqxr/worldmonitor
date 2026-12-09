@@ -143,3 +143,27 @@ language is reserved before filling the panel with the newest articles.
 Availability, timestamp quality, geographic relevance and time-range filters
 can still leave gaps. This is not a guarantee of coverage of every language
 or of playback/device verification.
+
+## Expanded public news catalog
+
+The Android registry now derives the public HTTPS sources from the full browser
+catalog, retaining the existing 98 Android sources and their working URL
+overrides (1,010 distinct selectable source names total, 912 additional).
+Relative backend endpoints are excluded, including MIIT China. A language-map
+source uses its declared language, English, or its first available edition;
+original language-specific regional sources remain selectable.
+
+The inherited 80-source cap still applies. On upgrade, newly supported sources
+are enabled for cap reconciliation once, with major Canadian, global and Asian
+outlets prioritized alongside the original regional feeds. Disable sources in
+Sources settings to enable other catalog entries. Diagnostics check enabled
+sources up to that cap, not every catalog entry.
+
+Reuters, CTV and CP24 use the catalog's public Google News RSS feeds; the
+reported item publisher is preserved separately from the selectable source name.
+Other publishers use their catalog endpoints. Public headline access does not
+guarantee free article access, and individual feeds may reject requests,
+redirect, or fail. No credentials or automatic access-denial workaround is added.
+A sampled endpoint check returned headlines for Reuters, CTV, CP24, AP, Global
+News, CNN and several Asian outlets; Toronto Star returned HTTP 403 from the
+test environment. Physical-device validation is still required.
