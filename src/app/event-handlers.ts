@@ -1,3 +1,4 @@
+import { androidDirectNewsNames, isAndroidIndependent } from '@/config/android-news-feeds';
 import { observeDashboardFirstInteraction } from '@/components/dashboard-interaction-analytics';
 import type {
   AppContext,
@@ -2835,7 +2836,7 @@ export class EventHandlerManager implements AppModule {
       getDisabledSources: () => this.ctx.disabledSources,
       toggleSource: (name: string) => {
         const reenabling = this.ctx.disabledSources.has(name);
-        if (reenabling && !isProUser()) {
+        if (reenabling && !isProUser() && !isAndroidIndependent()) {
           const allSources = this.getAllSourceNames();
           const currentlyEnabled = allSources.filter(n => !this.ctx.disabledSources.has(n)).length;
           if (currentlyEnabled + 1 > FREE_MAX_SOURCES) {
@@ -2851,7 +2852,7 @@ export class EventHandlerManager implements AppModule {
         this.persistSourcePreferences([name]);
       },
       setSourcesEnabled: (names: string[], enabled: boolean) => {
-        if (enabled && !isProUser()) {
+        if (enabled && !isProUser() && !isAndroidIndependent()) {
           const allSources = this.getAllSourceNames();
           const currentlyEnabled = allSources.filter(n => !this.ctx.disabledSources.has(n)).length;
           const wouldEnable = names.filter(n => this.ctx.disabledSources.has(n) && allSources.includes(n)).length;
@@ -3652,6 +3653,7 @@ export class EventHandlerManager implements AppModule {
   }
 
   getAllSourceNames(): string[] {
+    if (isAndroidIndependent()) return [...androidDirectNewsNames()].sort((a, b) => a.localeCompare(b));
     const sources = new Set<string>();
     // Preset feeds + sources from any custom news panels the user added, so
     // the source manager stays in sync with what loadNews() actually fetches.

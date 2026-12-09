@@ -3671,7 +3671,13 @@ export class App {
     const userDisabled = restoreGateOwnedSources(baselineDisabled, gateOwned);
     let nextDisabled: Set<string>;
     let nextGateOwned: Set<string>;
-    if (pro) {
+    const localSourceSelection = isAndroidIndependent();
+    const localSelectionInitialized = localSourceSelection && safeStorageGet('wm-android-local-source-selection-v1') === 'done';
+    if (localSelectionInitialized) {
+      // Preserve initial selection and subsequent device-local choices.
+      nextDisabled = baselineDisabled;
+      nextGateOwned = new Set();
+    } else if (pro && !localSourceSelection) {
       nextDisabled = userDisabled;
       nextGateOwned = new Set();
     } else {
@@ -3687,14 +3693,14 @@ export class App {
         nextAutoDisabled,
       );
       nextDisabled = reconciled.disabled;
-      nextGateOwned = reconciled.gateOwned;
+      nextGateOwned = localSourceSelection ? new Set() : reconciled.gateOwned;
     }
 
     const disabledChanged = !stringSetsEqual(persistedDisabled, nextDisabled);
     const ownershipChanged = !ownershipMetadataExists
       || !stringSetsEqual(persistedGateOwned, nextGateOwned);
     const persistence = persistGateOwnershipTransition(
-      pro ? 'pro' : 'free',
+      pro && !localSourceSelection ? 'pro' : 'free',
       () => !disabledChanged
         || this.persistJsonStorageValue(STORAGE_KEYS.disabledFeeds, [...nextDisabled]),
       () => !ownershipChanged
@@ -3703,6 +3709,7 @@ export class App {
           [...nextGateOwned],
         ),
     );
+    if (localSourceSelection && persistence.complete) safeStorageSetChecked('wm-android-local-source-selection-v1', 'done');
     const disabledPersisted = disabledChanged && persistence.preferencePersisted;
     const ownershipPersisted = ownershipChanged && persistence.ownershipPersisted;
     const migrationMarkers = (pending?.migrationMarkers ?? []).filter(marker =>

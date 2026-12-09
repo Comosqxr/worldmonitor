@@ -84,7 +84,7 @@ export function installAndroidSourceDiagnostics():void {
     const heading=document.createElement('h2');
     heading.id='android-direct-feed-heading';heading.textContent='Independent live feeds';
     const note=document.createElement('p');
-    note.textContent='Checks enabled public news sources (up to the standard source cap) and other public data using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Adding a panel from More does not install its data provider. Other original panels may still require a separate licensed feed or backend.';
+    note.textContent='Checks a sample of up to 80 enabled public news sources and other public data using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Adding a panel from More does not install its data provider. Other original panels may still require a separate licensed feed or backend.';
     const check=document.createElement('button');
     check.type='button';check.textContent='Check feeds';
     const refresh=document.createElement('button');

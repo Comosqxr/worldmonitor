@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '../../config/android-news-feeds';
 /**
  * Data-export gate + dashboard tab cap — the reactive half (#5813).
  *
@@ -89,5 +90,7 @@ export function evaluateAvailableExportFormats(authState: AuthSession): DataExpo
  * never asks a caller to remove tabs that already exist (KTD8).
  */
 export function evaluateTabCap(authState: AuthSession, currentTabCount: number): TabCapVerdict {
+  // Dashboard tabs are device-local configuration, not a grant of hosted access.
+  if (isAndroidIndependent()) return { allowed: true, cap: null, pendingActivation: false };
   return resolveTabCap(readExportGateInputs(authState), currentTabCount);
 }

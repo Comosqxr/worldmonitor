@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import {
   CANONICAL_FEEDS_META as CANONICAL_FEEDS,
   INTEL_SOURCES_META as INTEL_SOURCES,
@@ -523,6 +524,7 @@ export class UnifiedSettings {
       const panelItem = target.closest<HTMLElement>('.panel-toggle-item');
       if (panelItem?.dataset.panel) {
         if (panelItem.dataset.proLocked) {
+          if (isAndroidIndependent()) { showToast("This feature requires an authorized external provider."); return; }
           // Absolute + routed: a relative /pro resolves against tauri://localhost
           // in the desktop WebView, where no such route is served (#5911).
           void openExternalUrl(`${WEB_APP_ORIGIN}/pro`);
@@ -1310,7 +1312,7 @@ export class UnifiedSettings {
         <li>
           <button type="button" class="us-row" data-settings-nav="${row.id}" id="us-nav-${row.id}">
             <span class="us-row-text">
-              <span class="us-row-title">${title}${row.badge ? ' <span class="panel-pro-badge">PRO</span>' : ''}</span>
+              <span class="us-row-title">${title}${row.badge ? ' <span class="panel-pro-badge">' + (isAndroidIndependent() ? 'EXTERNAL' : 'PRO') + '</span>' : ''}</span>
               ${row.descKey ? `<span class="us-row-desc">${escapeHtml(t(row.descKey))}</span>` : ''}
             </span>
             ${row.summary ? `<span class="us-row-value" data-settings-summary>${summary}</span>` : ''}
@@ -1878,6 +1880,7 @@ export class UnifiedSettings {
   }
 
   private renderUpgradeSection(): string {
+    if (isAndroidIndependent()) return '<div class="upgrade-pro-section"><div class="upgrade-pro-title">Independent Android</div><div class="upgrade-pro-desc">Public news and local dashboard tools work without a subscription. Hosted services require authorized access.</div></div>';
     // Non-Dodo premium (API key / tester key / Clerk pro role without a
     // Convex subscription): neither "Upgrade" nor "Manage Billing" is
     // actionable. Still explain the account state here; a hidden billing
@@ -2311,7 +2314,9 @@ export class UnifiedSettings {
       const locked = !entitled;
       const changed = !locked && this.isPanelDraftChanged(key, panel, savedSettings);
       const displayName = this.config.getLocalizedPanelName(key, resolvedPanel.name ?? panel.name);
-      const a11yState = getPanelToggleA11yState(locked, panel.enabled, displayName);
+      const a11yState = isAndroidIndependent() && locked
+        ? { ariaPressed: null, ariaLabel: displayName + " — external provider required" }
+        : getPanelToggleA11yState(locked, panel.enabled, displayName);
       // Sandboxed MCP iframes cannot inherit the host panel's CSS scale.
       const supportsPanelFontScale = key !== 'map' && !key.startsWith('mcp-');
       const on = panel.enabled && !locked;
@@ -2319,7 +2324,7 @@ export class UnifiedSettings {
         <div class="panel-settings-item${supportsPanelFontScale ? ' has-font-scale' : ''}">
           <button type="button" class="panel-toggle-item ${on ? 'active' : ''}${changed ? ' changed' : ''}${locked ? ' pro-locked' : ''}" data-panel="${escapeHtml(key)}" ${a11yState.ariaPressed === null ? '' : `aria-pressed="${a11yState.ariaPressed}"`} ${a11yState.ariaLabel === null ? '' : `aria-label="${escapeHtml(a11yState.ariaLabel)}"`} ${locked ? 'data-pro-locked="1"' : ''}>
             <span class="panel-toggle-label">${escapeHtml(displayName)}</span>
-            ${(locked || resolvedPanel.premium) ? '<span class="panel-toggle-pro-badge" aria-hidden="true">PRO</span>' : ''}
+            ${(locked || resolvedPanel.premium) ? '<span class="panel-toggle-pro-badge" aria-hidden="true">' + (isAndroidIndependent() ? 'EXTERNAL' : 'PRO') + '</span>' : ''}
             <span class="panel-toggle-switch" aria-hidden="true"></span>
           </button>
           ${supportsPanelFontScale ? `<label class="panel-font-scale-control">
@@ -2539,7 +2544,8 @@ export class UnifiedSettings {
     const allSources = this.config.getAllSourceNames();
     const enabledTotal = allSources.filter(name => !disabled.has(name)).length;
 
-    counter.textContent = t('header.sourcesEnabled', { enabled: String(enabledTotal), total: String(allSources.length) });
+    counter.textContent = t('header.sourcesEnabled', { enabled: String(enabledTotal), total: String(allSources.length) })
+      + (isAndroidIndependent() && enabledTotal > 80 ? ' — Large selections may take longer to refresh.' : '');
   }
 
   /**
@@ -3098,6 +3104,7 @@ export class UnifiedSettings {
   }
 
   private renderApiKeysContent(): string {
+    if (isAndroidIndependent()) return '<p class="panel-locked-desc">Hosted API keys require an authorized World Monitor account. Independent public feeds do not need keys.</p>';
     const authState = getAuthState();
 
     if (!authState.user) {

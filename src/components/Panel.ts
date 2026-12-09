@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { isDesktopRuntime } from '../services/runtime';
 import { isFirstDataReported, reportFirstData } from '@/bootstrap/first-data-mark';
 import { invokeTauri } from '../services/tauri-bridge';
@@ -312,7 +313,7 @@ export class Panel {
     }
 
     if (options.premium && !getSecretState('WORLDMONITOR_API_KEY').present) {
-      const proBadge = h('span', { className: 'panel-pro-badge' }, t('premium.pro'));
+      const proBadge = h('span', { className: 'panel-pro-badge' }, isAndroidIndependent() ? 'EXTERNAL' : t('premium.pro'));
       headerLeft.appendChild(proBadge);
     }
 
@@ -1290,7 +1291,9 @@ export class Panel {
         window.open('https://worldmonitor.app/pro', '_blank', 'noopener,noreferrer');
       });
     });
-    lockedChildren.push(ctaBtn);
+    if (isAndroidIndependent()) {
+      lockedChildren[1] = h('div', { className: 'panel-locked-desc' }, 'This feature needs an authorized external provider and is not available in the independent Android app.');
+    } else lockedChildren.push(ctaBtn);
 
     this.replaceContent(h('div', { className: 'panel-locked-state' }, ...lockedChildren));
   }
@@ -1377,7 +1380,8 @@ export class Panel {
     const iconEl = h('div', { className: 'panel-locked-icon' });
     setTrustedHtml(iconEl, trustedHtml(entry.icon, 'legacy direct innerHTML migration'));
 
-    const descEl = h('div', { className: 'panel-locked-desc' }, entry.desc);
+    const descEl = h('div', { className: 'panel-locked-desc' }, isAndroidIndependent()
+      ? 'This feature needs an authorized external provider and is not available in the independent Android app.' : entry.desc);
 
     const ctaBtn = h('button', { type: 'button', className: 'panel-locked-cta' }, entry.cta);
     if (reason === PanelGateReason.ANONYMOUS) ctaBtn.dataset.dashboardInteraction = 'signin';
@@ -1390,7 +1394,8 @@ export class Panel {
       onAction();
     });
 
-    this.replaceContent(h('div', { className: 'panel-locked-state' }, iconEl, descEl, ctaBtn));
+    this.replaceContent(h('div', { className: 'panel-locked-state' }, iconEl, descEl, ...(isAndroidIndependent() ? [] : [ctaBtn])));
+    if (isAndroidIndependent()) return;
     if (tracksAcquisition && !Panel.viewedGatedPanels.has(this.panelId)
       && !this.destroyed && typeof IntersectionObserver !== 'undefined') {
       const observer = new IntersectionObserver((entries) => {

@@ -167,3 +167,18 @@ redirect, or fail. No credentials or automatic access-denial workaround is added
 A sampled endpoint check returned headlines for Reuters, CTV, CP24, AP, Global
 News, CNN and several Asian outlets; Toronto Star returned HTTP 403 from the
 test environment. Physical-device validation is still required.
+
+## Independent Android presentation and local configuration
+
+The independent APK omits the Pro promotional banner and mission previews.
+Provider-restricted panels show an external-provider requirement rather than
+an upgrade button; the account/API settings explain the distinction. Server
+access checks, subscription state, credentials and paid API quotas are unchanged.
+Local dashboard tabs may be created without the hosted plan's tab-count limit.
+Direct public RSS selection starts with a bounded 80-source selection for
+performance (including migration from older APKs). The user can then enable
+any of the 1,010 public sources without a subscription or source-count gate.
+The local selection is persisted without reapplying the hosted free cap.
+Large selections can take longer to refresh; diagnostics sample up to 80.
+Hosted AI, historical data, premium analytics, remote API keys, and paid alert
+services are not provided by this change. No claim of Pro entitlement is made.

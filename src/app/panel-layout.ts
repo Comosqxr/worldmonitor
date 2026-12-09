@@ -3974,7 +3974,7 @@ export class PanelLayoutManager implements AppModule {
    */
   private syncMissionPreview(key: string, panel: Panel, activeMissionId?: string | null): void {
     const missionId = activeMissionId !== undefined ? activeMissionId : (loadStoredMissionPreset()?.id ?? null);
-    const spec = resolveMissionPreview(missionId, key);
+    const spec = isAndroidIndependent() ? undefined : resolveMissionPreview(missionId, key);
     if (!spec) {
       const existing = this.missionPreviews.get(key);
       if (existing) {
