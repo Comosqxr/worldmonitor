@@ -2,7 +2,7 @@
 import type { CryptoData, MarketData } from '@/types';
 import type { FxEurSpotRow } from './economic/fx-rates';
 import type { SecurityAdvisory } from './security-advisories';
-import { ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
+import { FRED_CURVE_URL, FRED_MACRO_URLS, ANDROID_SECTOR_QUOTES, ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
   WB_PUBLIC_INDICATORS, ANDROID_ADVISORY_FEEDS, getDirectSourceJson,
   getDirectSourceText, parseAndroidRss } from './android-direct-sources';
 
@@ -39,8 +39,8 @@ export function parseAndroidQuote(payload:unknown, meta:{symbol:string;name:stri
   return {...meta,price:last.p,change:prev?100*(last.p/prev.p-1):null,sparkline:points.map(p=>p.p),priceAt:last.t,
     priceSource:'Yahoo Finance public chart',priceBasis:'Daily observation',sparklineIntervalSeconds:86400,sparklineStartAt:points[0]?.t};
 }
-export async function fetchAndroidQuotes(kind:'stocks'|'commodities'):Promise<MarketData[]> {
-  const feeds=kind==='stocks'?ANDROID_MARKET_QUOTES:ANDROID_COMMODITY_QUOTES;
+export async function fetchAndroidQuotes(kind:'stocks'|'commodities'|'sectors'):Promise<MarketData[]> {
+  const feeds=kind==='sectors'?ANDROID_SECTOR_QUOTES:kind==='stocks'?ANDROID_MARKET_QUOTES:ANDROID_COMMODITY_QUOTES;
   const rows=await Promise.allSettled(feeds.map(async ({url,...meta})=>parseAndroidQuote(await getDirectSourceJson(url),meta)));
   return rows.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
 }
@@ -114,3 +114,29 @@ export const expandedProbes:ExpandedProbe[]=[
   ...WB_PUBLIC_INDICATORS.map(p=>({label:'World Bank - '+p.name,load:async()=>parseWorldBankSample(await getDirectSourceJson(p.url))})),
   ...ANDROID_ADVISORY_FEEDS.map(p=>({label:p.name,async load(){const r=parseAndroidRss(await getDirectSourceText(p.url),p.name);return {count:r.length,examples:r.slice(0,5).map(x=>x.title)};}})),
 ];
+
+export function parseFredCsv(csv:string,limit:number) {
+  const lines=csv.trim().split(/\r?\n/);
+  const [field,...ids]=(lines.shift()??'').split(',');
+  if(field!=='observation_date' && field!=='DATE') throw Error('Unexpected FRED file');
+  const results:Record<string,{observations:{date:string;value:number}[]}>={};
+  for(const id of ids) if(/^[A-Z0-9]+$/.test(id)) results[id]={observations:[]};
+  for(const line of lines.reverse()){
+    const [day,...values]=line.split(',');
+    if(!date(day)) continue;
+    ids.forEach((id,i)=>{
+      const obs=results[id]?.observations, value=num(values[i]);
+      if(obs && obs.length<limit && value!==null)obs.push({date:day!,value});
+    });
+    if(Object.values(results).every(r=>r.observations.length>=limit))break;
+  }
+  for(const r of Object.values(results))r.observations.reverse();
+  return results;
+}
+export async function fetchAndroidFred(which:'curve'|'macro'){
+  const urls=which==='curve'?[FRED_CURVE_URL]:FRED_MACRO_URLS;
+  const reads=await Promise.allSettled(urls.map(async url=>parseFredCsv(await getDirectSourceText(url),36)));
+  const results:ReturnType<typeof parseFredCsv>={};
+  for(const r of reads)if(r.status==='fulfilled')Object.assign(results,r.value);
+  return {results};
+}

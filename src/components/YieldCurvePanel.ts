@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl, rpcFetch } from '@/services/rpc-client';
 import { EconomicServiceClient } from '@/services/generated-rpc-clients';
@@ -255,11 +256,11 @@ export class YieldCurvePanel extends Panel {
     try {
       const client = getEconomicClient();
       const [fredResp, ecbResp] = await Promise.allSettled([
-        client.getFredSeriesBatch({
+        isAndroidIndependent() ? import('@/services/android-expanded-data').then(m => m.fetchAndroidFred('curve')) : client.getFredSeriesBatch({
           seriesIds: [...SERIES_IDS, 'ESTR', 'EURIBOR3M', 'EURIBOR6M', 'EURIBOR1Y'],
           limit: 36,
         }),
-        client.getEuYieldCurve({}),
+        isAndroidIndependent() ? Promise.resolve(undefined) : client.getEuYieldCurve({}),
       ]);
 
       const results = fredResp.status === 'fulfilled' ? (fredResp.value.results ?? {}) : {};
@@ -272,7 +273,7 @@ export class YieldCurvePanel extends Panel {
       this._current = curvePoints(1);
       this._prior = curvePoints(2);
 
-      this._ecbRates = ecbResp.status === 'fulfilled' && !ecbResp.value.unavailable && ecbResp.value.data?.rates
+      this._ecbRates = ecbResp.status === 'fulfilled' && ecbResp.value && !ecbResp.value.unavailable && ecbResp.value.data?.rates
         ? (ecbResp.value.data.rates as Record<string, number>)
         : null;
 

@@ -57,3 +57,8 @@ assert.throws(()=>parseAndroidQuote({}, {symbol:'TEST',name:'Test',display:'TEST
 const fx=parseEcbReferenceRates('<Cube><Cube time="2026-01-01"><Cube currency="USD" rate="1.2"/></Cube><Cube time="2026-01-02"><Cube currency="USD" rate="1.3"/><Cube currency="CAD" rate="1.5"/></Cube></Cube>');
 assert.equal(fx.asOf,'2026-01-02');assert.equal(fx.rows[0].change1d,0.1);assert.equal(fx.rows[1].change1d,null);
 console.log('Daily quote, source allowlist, and ECB prior-day change checks passed.');
+const {parseFredCsv}=await import('../src/services/android-expanded-data.ts');
+const csv='observation_date,DGS2,DGS10\n2026-01-01,3,4\n2026-01-02,.,0\n2026-01-03,4.1,\n';
+assert.deepEqual(parseFredCsv(csv,1).DGS2.observations,[{date:'2026-01-03',value:4.1}]);
+assert.deepEqual(parseFredCsv(csv,1).DGS10.observations,[{date:'2026-01-02',value:0}]);
+assert.throws(()=>parseFredCsv('<html>Denied</html>',2));

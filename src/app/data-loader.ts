@@ -3051,6 +3051,14 @@ export class DataLoaderManager implements AppModule {
           this.callPanel('crypto','renderCrypto',rows);
         }catch{if(isCurrent())this.callPanel('crypto','showRetrying',t('common.failedCryptoData'));}
       })());
+      if (enabled('heatmap')) jobs.push((async () => {
+        const rows = await fetchAndroidQuotes('sectors');
+        if (!isCurrent()) return;
+        const bars = rows.flatMap(r => r.change == null ? [] : [{symbol:r.symbol, name:r.name, change1d:r.change}]);
+        const panel = this.ctx.panels['heatmap'] as HeatmapPanel | undefined;
+        if (bars.length) panel?.renderHeatmap(rows, bars);
+        else panel?.showError('Sector ETF daily prices unavailable', () => void this.loadMarkets());
+      })());
       if(enabled('markets')) jobs.push((async()=>{
         const rows=await fetchAndroidQuotes('stocks');
         if(!isCurrent())return;
@@ -3739,6 +3747,9 @@ export class DataLoaderManager implements AppModule {
       void this.runCorrelationAnalysis();
     } catch (error) {
       if (this.ctx.isDestroyed || !this.predictionRegionGuard.isCurrent(regionGeneration)) return;
+      if (isAndroidIndependent() && !this.ctx.latestPredictions?.length) {
+        this.ctx.panels['polymarket']?.showError('Public prediction prices unavailable', () => void this.loadPredictions());
+      }
       this.ctx.statusPanel?.updateFeed('Polymarket', { status: 'error', errorMessage: String(error) });
       this.ctx.statusPanel?.updateApi('Polymarket', { status: 'error' });
       dataFreshness.recordError('polymarket', String(error));

@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import type { GetEuFsiResponse } from '@/generated/client/worldmonitor/economic/v1/service_client';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl, rpcFetch } from '@/services/rpc-client';
@@ -79,6 +80,17 @@ export class FSIPanel extends Panel {
   public async fetchData(): Promise<boolean> {
     this.showLoading();
     try {
+      if (isAndroidIndependent()) {
+        const { FRED_STRESS_URL, getDirectSourceText } = await import('@/services/android-direct-sources');
+        const { parseFredCsv } = await import('@/services/android-expanded-data');
+        const series = parseFredCsv(await getDirectSourceText(FRED_STRESS_URL), 2).STLFSI4?.observations;
+        const latest = series?.[series.length - 1];
+        if (!latest) throw Error('US financial stress observations unavailable');
+        const card = metricCard('St. Louis Fed Financial Stress Index · weekly', latest.value.toFixed(3));
+        this.setSafeContent(unsafeRawHtml(card + metricCard('Observation date', latest.date), 'formatted official FRED observation'));
+        this._hasData = true;
+        return true;
+      }
       const hydrated = getHydratedData('fearGreedIndex') as Record<string, unknown> | undefined;
       let fsiValue = 0;
       let fsiLabel = '';

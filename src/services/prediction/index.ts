@@ -1,4 +1,5 @@
 
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import { createCircuitBreaker } from '@/utils';
 import { SITE_VARIANT } from '@/config';
@@ -97,6 +98,29 @@ export async function fetchPredictionCandidates(opts?: { region?: string }): Pro
   candidates: PredictionMarket[];
   displayed: PredictionMarket[];
 }> {
+  if (isAndroidIndependent()) {
+    const { getDirectSourceJson, PREDICTION_URL } = await import('../android-direct-sources');
+    const raw = await getDirectSourceJson(PREDICTION_URL);
+    const candidates: PredictionMarket[] = [];
+    if (Array.isArray(raw)) for (const m of raw) {
+      if (!m || m.closed !== false || m.active !== true || typeof m.question !== 'string' || isExpired(m.endDate)) continue;
+      try {
+        const labels = JSON.parse(m.outcomes);
+        const prices = JSON.parse(m.outcomePrices);
+        if (!Array.isArray(labels) || !Array.isArray(prices) || labels.length !== 2) continue;
+        const value = prices[labels.indexOf('Yes')];
+        if (typeof value !== 'string' || !value.trim()) continue;
+        const probability = Number(value);
+        if (!Number.isFinite(probability) || probability < 0 || probability > 1) continue;
+        const slug = m.events?.[0]?.slug;
+        candidates.push({id:String(m.id), title:m.question, yesPrice:100*probability, source:'polymarket',
+          url:typeof slug === 'string' ? 'https://polymarket.com/event/'+encodeURIComponent(slug) : undefined,
+          endDate:m.endDate, volume:Number.isFinite(m.volumeNum)?m.volumeNum:undefined, regions:tagRegions(m.question)});
+      } catch { continue; }
+    }
+    if (!candidates.length) throw Error('No active public Yes/No markets returned.');
+    return { candidates, displayed:reprioritizeMarketsForRegion(candidates,opts?.region,15) };
+  }
   const markets = await breaker.execute(async () => {
     const hydrated = getHydratedData('predictions') as BootstrapPredictionData | undefined;
     if (hydrated?.fetchedAt && Date.now() - hydrated.fetchedAt < 40 * 60 * 1000) {

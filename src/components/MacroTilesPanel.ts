@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import type {
   GetChinaMacroSnapshotResponse,
 } from '@/generated/client/worldmonitor/economic/v1/service_client';
@@ -195,7 +196,7 @@ export class MacroTilesPanel extends Panel {
         normalizeHydratedChina(hydratedMacro, hydratedCalendar) ?? client.getChinaMacroSnapshot({})
       ));
       const [fredResp, eurostatResp, chinaResp] = await Promise.allSettled([
-        client.getFredSeriesBatch({
+        isAndroidIndependent() ? import('@/services/android-expanded-data').then(m => m.fetchAndroidFred('macro')) : client.getFredSeriesBatch({
           seriesIds: ['CPIAUCSL', 'UNRATE', 'GDP', 'FEDFUNDS', 'ESTR'],
           limit: 14,
         }),

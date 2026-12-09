@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { Panel } from './Panel';
 import { WindowedList } from './VirtualList';
 import type { NewsItem, ClusteredEvent, DeviationLevel, RelatedAsset, RelatedAssetContext } from '@/types';
@@ -315,6 +316,16 @@ export class NewsPanel extends Panel {
   private async handleSummarize(): Promise<void> {
     if (this.isSummarizing || !this.summaryContainer || !this.summaryBtn) return;
     if (this.currentHeadlines.length === 0) return;
+
+    if (isAndroidIndependent()) {
+      const excerpts = this.currentHeadlines.slice(0, 3).map((headline, i) => {
+        const body = this.currentBodies[i]?.trim();
+        const sentence = body?.match(/^.{12,240}?[.!?。！？](?:\s|$)/u)?.[0]?.trim();
+        return sentence || headline;
+      });
+      this.showSummary('Local news brief · ' + [...new Set(excerpts)].join(' • '));
+      return;
+    }
 
     // Check cache first (include variant, version, and language)
     // The full tag, not the stripped code: this is the language the model is
