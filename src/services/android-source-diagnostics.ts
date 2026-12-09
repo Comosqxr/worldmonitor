@@ -67,7 +67,9 @@ export function installAndroidSourceDiagnostics():void {
       #android-direct-feed-button{position:fixed;right:12px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2147483000;border:1px solid #61c6ad;background:#122b31;color:#e2fff7;border-radius:10px;padding:10px 14px;font:600 13px system-ui;box-shadow:0 3px 16px #0007}
       #android-direct-feed-dialog{box-sizing:border-box;width:min(94vw,520px);max-height:85vh;overflow:auto;border:1px solid #47776f;border-radius:14px;background:#102329;color:#eaf5f3;padding:16px;font:14px/1.45 system-ui;z-index:2147483001}
       #android-direct-feed-dialog::backdrop{background:#000b}
-      #android-direct-feed-dialog h2{margin:0 0 8px;font-size:19px}
+      #android-direct-feed-dialog h2{margin:0;font-size:19px}
+      #android-direct-feed-header{position:sticky;top:-16px;z-index:2;background:#102329;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;margin:-12px 0 8px}
+      #android-direct-feed-header button{flex-shrink:0;margin:0;min-height:44px}
       #android-direct-feed-dialog p{margin:6px 0 12px;color:#b4c9c7}
       #android-direct-feed-dialog button{border:1px solid #47776f;border-radius:7px;background:#1b4044;color:#fff;padding:8px 12px;margin:0 8px 6px 0;font:600 13px system-ui}
       #android-direct-feed-dialog section{border-top:1px solid #365451;padding:11px 0;overflow-wrap:anywhere}
@@ -111,7 +113,8 @@ export function installAndroidSourceDiagnostics():void {
       finally{refresh.disabled=false;}
     });
     const close=document.createElement('button');
-    close.type='button';close.textContent='Close';
+    close.type='button';close.textContent='Close';close.id='android-direct-feed-close';close.setAttribute('aria-label','Close direct feeds');
+    const header=document.createElement('div');header.id='android-direct-feed-header';header.append(heading,close);
     const results=document.createElement('div');
     results.setAttribute('aria-live','polite');
     const localTools=document.createElement('button');
@@ -121,7 +124,8 @@ export function installAndroidSourceDiagnostics():void {
       launcher.textContent='Direct feeds • new alert';
       localTools.textContent='Independent analysis tools • new alert';
     });
-    dialog.append(heading,build,localTools,refresh,refreshStatus,note,check,close,results);
+    dialog.append(header,build,localTools,refresh,refreshStatus,note,check,results);
+    dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});
     document.body.append(launcher,dialog);
     let running=false;
     const run=async()=>{
