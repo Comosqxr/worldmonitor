@@ -63,6 +63,13 @@ const dist=path.join(root,'dist');
 const dashboard=path.join(dist,'dashboard.html');
 if(fs.existsSync(dashboard)&&fs.statSync(dashboard).size)fs.copyFileSync(dashboard,path.join(dist,'index.html'));
 requireFile(path.join(dist,'index.html'));
+const indexPath=path.join(dist,'index.html');
+const indexHtml=fs.readFileSync(indexPath,'utf8');
+if(!indexHtml.includes('</head>'))throw Error('Dashboard HTML missing head');
+fs.writeFileSync(indexPath,indexHtml.replace('</head>','<meta name="wm-android-build" content="'+commit+'"></head>'));
+const assetDir=path.join(dist,'assets');
+const hasTools=fs.readdirSync(assetDir).filter(f=>f.endsWith('.js')).some(f=>fs.readFileSync(path.join(assetDir,f),'utf8').includes('Independent analysis tools'));
+if(!hasTools)throw Error('Independent analysis tools missing from bundled assets');
 function stripPrecompressed(dir) {
   for(const e of fs.readdirSync(dir,{withFileTypes:true})){
     const p=path.join(dir,e.name);
@@ -103,6 +110,14 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override public void onCreate(android.os.Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            android.content.SharedPreferences prefs = getSharedPreferences("wm_build", MODE_PRIVATE);
+            String build = "${commit}";
+            if (!build.equals(prefs.getString("commit", ""))) {
+                getBridge().getWebView().clearCache(true);
+                prefs.edit().putString("commit", build).apply();
+            }
+        }
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             android.webkit.WebView.setWebContentsDebuggingEnabled(true);
         }
@@ -134,9 +149,11 @@ const entries=run('jar tf World-Monitor-Local-Test.apk',output,true).split(/\r?\
 if(!entries.includes('assets/public/index.html') || entries.filter(e=>e.startsWith('assets/public/')&&e.endsWith('.js')).length<=10)throw Error('Bundled dashboard files missing');
 const verify=path.join(output,'verify-config');
 fs.mkdirSync(verify,{recursive:true});
-run('jar xf ../World-Monitor-Local-Test.apk assets/capacitor.config.json',verify);
+run('jar xf ../World-Monitor-Local-Test.apk assets/capacitor.config.json assets/public/index.html',verify);
 const config=JSON.parse(fs.readFileSync(path.join(verify,'assets','capacitor.config.json'),'utf8'));
 if(config.server?.url||config.server?.hostname!=='wm-local.invalid')throw Error('APK does not have the expected local origin');
+if (!fs.readFileSync(path.join(verify,'assets','public','index.html'),'utf8').includes(commit))throw Error('APK source commit marker missing');
+console.log('Bundled source commit: '+commit);
 fs.writeFileSync(path.join(output,'SHA256.txt'),createHash('sha256').update(fs.readFileSync(apk)).digest('hex')+'  World-Monitor-Local-Test.apk\n');
 fs.writeFileSync(path.join(output,'source-commit.txt'),commit+'\n');
 fs.writeFileSync(path.join(output,'source-version.txt'),JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version+'\n');

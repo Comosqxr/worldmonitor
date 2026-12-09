@@ -83,8 +83,10 @@ export function installAndroidSourceDiagnostics():void {
     dialog.setAttribute('aria-labelledby','android-direct-feed-heading');
     const heading=document.createElement('h2');
     heading.id='android-direct-feed-heading';heading.textContent='Independent live feeds';
+    const build=document.createElement('p');
+    build.textContent='Installed source: '+(document.querySelector<HTMLMetaElement>('meta[name="wm-android-build"]')?.content??'not embedded (older build)')+' · '+location.hostname;
     const note=document.createElement('p');
-    note.textContent='Checks a sample of up to 80 enabled public news sources and other public data using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Adding a panel from More does not install its data provider. Other original panels may still require a separate licensed feed or backend.';
+    note.textContent='Diagnostics checks a sample of up to 80 enabled public news sources (not the dashboard source limit) and other public data using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Adding a panel from More does not install its data provider. Other original panels may still require a separate licensed feed or backend.';
     const check=document.createElement('button');
     check.type='button';check.textContent='Check feeds';
     const refresh=document.createElement('button');
@@ -119,7 +121,7 @@ export function installAndroidSourceDiagnostics():void {
       launcher.textContent='Direct feeds • new alert';
       localTools.textContent='Independent analysis tools • new alert';
     });
-    dialog.append(heading,note,refresh,refreshStatus,localTools,check,close,results);
+    dialog.append(heading,build,localTools,refresh,refreshStatus,note,check,close,results);
     document.body.append(launcher,dialog);
     let running=false;
     const run=async()=>{

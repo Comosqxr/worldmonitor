@@ -1,8 +1,8 @@
 /** Independent Android market and public-record adapters. Public reads only. */
-import type { CryptoData } from '@/types';
+import type { CryptoData, MarketData } from '@/types';
 import type { FxEurSpotRow } from './economic/fx-rates';
 import type { SecurityAdvisory } from './security-advisories';
-import { COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
+import { ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
   WB_PUBLIC_INDICATORS, ANDROID_ADVISORY_FEEDS, getDirectSourceJson,
   getDirectSourceText, parseAndroidRss } from './android-direct-sources';
 
@@ -26,15 +26,35 @@ export async function fetchAndroidCrypto():Promise<CryptoData[]> {
   const rows=await Promise.allSettled(COINBASE_PRODUCTS.map(async p=>parseCoinbaseStats(await getDirectSourceJson(p.url),p.symbol,p.name)));
   return rows.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
 }
+export function parseAndroidQuote(payload:unknown, meta:{symbol:string;name:string;display:string}):MarketData {
+  const chart=obj(obj(payload).chart);
+  const result=Array.isArray(chart.result)?obj(chart.result[0]):{};
+  const ts=result.timestamp;
+  const quotes=obj(result.indicators).quote;
+  const close=Array.isArray(quotes)?obj(quotes[0]).close:undefined;
+  if(!Array.isArray(ts)||!Array.isArray(close))throw Error('Missing public daily quotes');
+  const points=ts.flatMap((t,i)=>typeof t==='number'&&Number.isFinite(t)&&typeof close[i]==='number'&&Number.isFinite(close[i])&&close[i]>0&&t*1000<=Date.now()+3600000?[{t:t*1000,p:close[i] as number}]:[]).sort((a,b)=>a.t-b.t);
+  const last=points[points.length-1],prev=points[points.length-2];
+  if(!last)throw Error('No valid daily price');
+  return {...meta,price:last.p,change:prev?100*(last.p/prev.p-1):null,sparkline:points.map(p=>p.p),priceAt:last.t,
+    priceSource:'Yahoo Finance public chart',priceBasis:'Daily observation',sparklineIntervalSeconds:86400,sparklineStartAt:points[0]?.t};
+}
+export async function fetchAndroidQuotes(kind:'stocks'|'commodities'):Promise<MarketData[]> {
+  const feeds=kind==='stocks'?ANDROID_MARKET_QUOTES:ANDROID_COMMODITY_QUOTES;
+  const rows=await Promise.allSettled(feeds.map(async ({url,...meta})=>parseAndroidQuote(await getDirectSourceJson(url),meta)));
+  return rows.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
+}
 export function parseEcbReferenceRates(xml:string):{asOf:string;rows:FxEurSpotRow[]} {
   const doc=new DOMParser().parseFromString(xml,'text/xml');
   if(doc.querySelector('parsererror'))throw Error('Invalid ECB XML');
   const groups=Array.from(doc.getElementsByTagNameNS('*','Cube')).filter(x=>date(x.getAttribute('time')));
-  const day=groups.sort((a,b)=>String(b.getAttribute('time')).localeCompare(String(a.getAttribute('time'))))[0];
+  const sorted=groups.sort((a,b)=>String(b.getAttribute('time')).localeCompare(String(a.getAttribute('time'))));
+  const day=sorted[0];
+  const previous=new Map(Array.from(sorted[1]?.children??[]).map(el=>[el.getAttribute('currency'),num(el.getAttribute('rate'))]));
   if(!day)throw Error('ECB date missing');
   const rows=Array.from(day.children).flatMap(el=>{
     const currency=el.getAttribute('currency')??'',rate=num(el.getAttribute('rate'));
-    return /^[A-Z]{3}$/.test(currency)&&rate!==null&&rate>0?[{currency,rate,change1d:null}]:[];
+    return /^[A-Z]{3}$/.test(currency)&&rate!==null&&rate>0?[{currency,rate,change1d:previous.get(currency)!=null?+(rate-previous.get(currency)!).toFixed(6):null}]:[];
   });
   if(!rows.length)throw Error('ECB reference rates missing');
   return {asOf:date(day.getAttribute('time')),rows};

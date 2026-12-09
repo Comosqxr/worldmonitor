@@ -336,6 +336,7 @@ function resolveEffectiveBannerPremium(): EffectiveBannerPremium {
 export function showProBanner(container: HTMLElement): void {
   if (isAndroidIndependent()) {
     document.documentElement.classList.remove(RESERVATION_CLASS);
+    container.querySelectorAll('.pro-banner,.pro-banner-slot').forEach(node => node.remove());
     return;
   }
   // Cache container even on early-return paths so the entitlement-change

@@ -61,8 +61,9 @@ export class MarketPanel extends Panel {
   private _disclosures: ChinaCorporateDisclosureSnapshot | null = null;
 
   constructor() {
-    super({ id: 'markets', title: t('panels.markets'), infoTooltip: t('components.markets.infoTooltip') });
-    this.header.appendChild(createWatchlistButton());
+    const local=typeof location!=='undefined'&&location.hostname==='wm-local.invalid';
+    super({ id: 'markets', title: local?'Markets — public daily quotes':t('panels.markets'), infoTooltip: local?'Selected Yahoo Finance daily observations; delayed or unfinished session.':t('components.markets.infoTooltip') });
+    if(!local)this.header.appendChild(createWatchlistButton());
 
     // Delegated once on the persistent content element (each render only swaps
     // innerHTML): click or Enter/Space on a plottable ticker opens its terminal chart.
@@ -526,7 +527,8 @@ export class CommoditiesPanel extends Panel {
   private _physicalComparisonAttempted = false;
 
   constructor() {
-    super({ id: 'commodities', title: t('panels.commodities'), infoTooltip: t('components.commodities.infoTooltip') });
+    const local=typeof location!=='undefined'&&location.hostname==='wm-local.invalid';
+    super({ id: 'commodities', title: local?'Metals & materials — public daily quotes':t('panels.commodities'), infoTooltip: local?'Selected public futures and ETFs, daily observations; not physical spot prices.':t('components.commodities.infoTooltip') });
 
     this.content.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');

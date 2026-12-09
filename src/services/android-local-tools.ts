@@ -69,11 +69,19 @@ export function openAndroidLocalTools():void{
         const english=matches.filter(r=>r.lang==='en').slice(0,12);
         if(!english.length){show('No English headlines available for this small English model; use the original-language brief.');return;}
         show('Starting local Flan-T5-small. First use downloads model and runtime files (potentially hundreds of MB); inference may take minutes.');
-        const {mlWorker}=await import('./ml-worker');
-        if(!await mlWorker.init())throw new Error('Local model unavailable on this device; use the extractive brief.');
-        const input=english.map(r=>r.title).join('\n').slice(0,2200);
-        const summary=await mlWorker.summarize([input],'summarization-beta');if(version!==generation)return;
-        result.replaceChildren(element('h3','Experimental local AI summary'),element('p',summary[0]||'No summary returned'),element('small','Model output may be incorrect. Verify against these headlines; not a full article analysis.'),rowsList(english));show('Generated on device; no paid AI service used.');
+        try {
+          const {mlWorker}=await import('./ml-worker');
+          const ready=await mlWorker.init();
+          const input=english.map(r=>r.title).join('\n').slice(0,2200);
+          if(!ready)throw Error('Local model unavailable on this device');
+          const summary=await mlWorker.summarize([input],'summarization-beta');if(version!==generation)return;
+          if(!summary[0]?.trim())throw Error('Model returned no usable text');
+          result.replaceChildren(element('h3','Experimental local AI summary'),element('p',summary[0]),element('small','Model output may be incorrect. Verify against these headlines; not a full article analysis.'),rowsList(english));show('Generated on device; no paid AI service used.');
+        } catch(e) {
+          if(version!==generation)return;
+          result.replaceChildren(element('h3','Source-linked brief (AI unavailable)'),rowsList(matches));
+          show('Local AI failed: '+error(e)+'. Original headlines remain available.');
+        }
       },ai));
       body.append(query,days,search,ai,result);search.click();
     }else if(which==='Regional trends'){

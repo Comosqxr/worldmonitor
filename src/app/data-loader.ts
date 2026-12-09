@@ -3038,16 +3038,39 @@ export class DataLoaderManager implements AppModule {
     const generation = this.marketLoadGuard.begin();
     const isCurrent = () => this.marketLoadGuard.isCurrent(generation);
     if (isAndroidIndependent()) {
-      try {
-        const {fetchCrypto,getLastCryptoUpdatedAt}=await import('@/services/market');
-        const rows=await fetchCrypto();
+      const {fetchAndroidQuotes}=await import('@/services/android-expanded-data');
+      const jobs:Promise<void>[]=[];
+      const enabled=(key:string)=>this.ctx.panelSettings[key]?.enabled===true;
+      if(enabled('crypto')) jobs.push((async()=>{
+        try {
+          const {fetchCrypto,getLastCryptoUpdatedAt}=await import('@/services/market');
+          const rows=await fetchCrypto();
+          if(!isCurrent())return;
+          this.ctx.latestCrypto=rows.map(c=>({symbol:c.symbol,name:c.name,display:c.name,price:c.price,change:c.change,sparkline:c.sparkline}));
+          if(rows.length)this.ctx.latestCryptoUpdatedAt=getLastCryptoUpdatedAt();
+          this.callPanel('crypto','renderCrypto',rows);
+        }catch{if(isCurrent())this.callPanel('crypto','showRetrying',t('common.failedCryptoData'));}
+      })());
+      if(enabled('markets')) jobs.push((async()=>{
+        const rows=await fetchAndroidQuotes('stocks');
         if(!isCurrent())return;
-        this.ctx.latestCrypto=rows.map(c=>({symbol:c.symbol,name:c.name,display:c.name,price:c.price,change:c.change,sparkline:c.sparkline}));
-        if(rows.length)this.ctx.latestCryptoUpdatedAt=getLastCryptoUpdatedAt();
-        this.callPanel('crypto','renderCrypto',rows);
-      }catch{
-        if(isCurrent())this.callPanel('crypto','showRetrying',t('common.failedCryptoData'));
-      }
+        this.ctx.latestMarkets=rows;
+        if(rows.length){this.ctx.latestMarketsUpdatedAt=Math.max(...rows.map(r=>r.priceAt??0));this.callPanel('markets','renderMarkets',rows);}
+        else this.ctx.panels['markets']?.showError('Public daily market quotes unavailable');
+      })());
+      if(enabled('commodities')||enabled('energy-complex')) jobs.push((async()=>{
+        const rows=await fetchAndroidQuotes('commodities');
+        if(!isCurrent())return;
+        const energy=new Set(['CL=F','BZ=F','NG=F']);
+        const metals=rows.filter(r=>!energy.has(r.symbol)),fuel=rows.filter(r=>energy.has(r.symbol));
+        this.ctx.latestCommodities=rows;
+        if(rows.length)this.ctx.latestCommoditiesUpdatedAt=Math.max(...rows.map(r=>r.priceAt??0));
+        if(metals.length)this.callPanel('commodities','renderCommodities',metals);
+        else this.ctx.panels['commodities']?.showError('Public daily commodities unavailable');
+        if(fuel.length)this.callPanel('energy-complex','updateTape',fuel);
+        else this.ctx.panels['energy-complex']?.showError('Public daily energy futures unavailable');
+      })());
+      await Promise.allSettled(jobs);
       return;
     }
     // Method-scoped so all of loadMarkets' try blocks (stocks/sectors/commodities +
@@ -4938,6 +4961,7 @@ export class DataLoaderManager implements AppModule {
   }
 
   async loadOilAnalytics(): Promise<void> {
+    if (isAndroidIndependent()) return; // Independent energy tape is loaded by loadMarkets.
     const energyPanel = this.ctx.panels['energy-complex'] as EnergyComplexPanel | undefined;
     try {
       const {

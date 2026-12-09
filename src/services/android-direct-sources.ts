@@ -36,7 +36,7 @@ export const COINBASE_PRODUCTS = [
   {symbol:'DOGE',name:'Dogecoin',url:'https://api.exchange.coinbase.com/products/DOGE-USD/stats'},
 ] as const;
 export const BOC_FX_URL = 'https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=2';
-export const ECB_FX_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
+export const ECB_FX_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml';
 export const US_DEBT_URL = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=1';
 export const CISA_KEV_URL = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
 // Public daily market history, limited to a fixed personal-use instrument list.
@@ -44,8 +44,18 @@ export const ANDROID_PRICE_HISTORY = [
   ...['AAPL','MSFT','NVDA','AMZN','GOOGL','SPY','QQQ','RY.TO','TD.TO','XIU.TO'].map(symbol=>({symbol,provider:'Yahoo Finance',url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=6mo&interval=1d'})),
   ...COINBASE_PRODUCTS.map(p=>({symbol:p.symbol+'-USD',provider:'Coinbase',url:'https://api.exchange.coinbase.com/products/'+p.symbol+'-USD/candles?granularity=86400'})),
 ];
+const publicQuote = (symbol:string,name:string) => ({symbol,name,display:symbol,url:'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=5d&interval=1d'});
+export const ANDROID_MARKET_QUOTES = [
+  ['^GSPC','S&P 500'],['^DJI','Dow Jones'],['^IXIC','Nasdaq'],['AAPL','Apple'],['MSFT','Microsoft'],['NVDA','NVIDIA'],
+  ['AMZN','Amazon'],['GOOGL','Alphabet'],['^GSPTSE','S&P/TSX'],['RY.TO','Royal Bank'],['^NSEI','Nifty 50'],['^HSI','Hang Seng'],
+].map(([symbol,name])=>publicQuote(symbol!,name!));
+export const ANDROID_COMMODITY_QUOTES = [
+  ['GC=F','Gold'],['SI=F','Silver'],['HG=F','Copper'],['PL=F','Platinum'],['PA=F','Palladium'],
+  ['URA','Uranium ETF'],['LIT','Lithium ETF'],['CL=F','WTI crude futures'],['BZ=F','Brent crude futures'],['NG=F','Natural gas futures'],
+  ['ZW=F','Wheat'],['ZC=F','Corn'],['ZS=F','Soybeans'],['KC=F','Coffee'],
+].map(([symbol,name])=>({...publicQuote(symbol!,name!),display:name!}));
 const directUrls = new Set([USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
-  ...COINBASE_PRODUCTS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
+  ...COINBASE_PRODUCTS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url),...ANDROID_MARKET_QUOTES.map(p=>p.url),...ANDROID_COMMODITY_QUOTES.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
 
 export function isDirectSourceUrl(url: string): boolean {
   return directUrls.has(url);

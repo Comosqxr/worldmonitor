@@ -1,4 +1,5 @@
 import { Panel } from './Panel';
+import { isAndroidIndependent } from '@/services/android-direct-sources';
 import type { OilAnalytics, CrudeInventoryWeek, NatGasStorageWeek, GetEuGasStorageResponse, GetOilStocksAnalysisResponse, LngVulnerabilityData } from '@/services/economic';
 import { formatOilValue, getTrendColor, getTrendIndicator } from '@/services/economic';
 import type { MarketData } from '@/types';
@@ -26,8 +27,8 @@ export class EnergyComplexPanel extends Panel {
   constructor() {
     super({
       id: 'energy-complex',
-      title: t('panels.energyComplex'),
-      infoTooltip: t('components.energyComplex.infoTooltip'),
+      title: isAndroidIndependent() ? 'Energy — public futures' : t('panels.energyComplex'),
+      infoTooltip: isAndroidIndependent() ? 'Public daily market observations; not inventory or licensed real-time data.' : t('components.energyComplex.infoTooltip'),
     });
   }
 
@@ -155,7 +156,7 @@ export class EnergyComplexPanel extends Panel {
 
     const footerParts = [];
     if (hasAnalytics(this.analytics)) footerParts.push('EIA');
-    if (this.tape.length > 0) footerParts.push(t('components.energyComplex.liveTapeSource'));
+    if (this.tape.length > 0) footerParts.push(isAndroidIndependent() ? 'Yahoo Finance daily observations' : t('components.energyComplex.liveTapeSource'));
     if (this.euGas) footerParts.push('GIE AGSI+');
     if (this.oilStocksAnalysis) footerParts.push('IEA');
     if (this.lngVulnerability) footerParts.push('JODI Gas');

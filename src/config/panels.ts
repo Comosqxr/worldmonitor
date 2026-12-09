@@ -1347,7 +1347,7 @@ export function isFreePanelCapCounted(
   config?: Pick<PanelConfig, 'premium'>,
   variant: string = SITE_VARIANT,
 ): boolean {
-  if (key === 'map' || key === 'investigation-war-room' || key.startsWith('cw-')) return false;
+  if (_androidIndependent || key === 'map' || key === 'investigation-war-room' || key.startsWith('cw-')) return false;
   const effectiveConfig = Object.prototype.hasOwnProperty.call(ALL_PANELS, key)
     ? getEffectivePanelConfig(key, variant)
     : config;
