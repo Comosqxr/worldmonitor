@@ -45,13 +45,13 @@ function actionButton(label: string, onClick: () => void): HTMLButtonElement {
   return button;
 }
 
-function youtubeLink(watchUrl: string): HTMLAnchorElement {
+function youtubeLink(watchUrl: string, label?:string): HTMLAnchorElement {
   const link = document.createElement('a');
   link.className = 'offline-retry';
   link.href = watchUrl;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = t('components.liveNews.openOnYouTube') || 'Open on YouTube';
+  link.textContent = label || t('components.liveNews.openOnYouTube') || 'Open on YouTube';
   link.addEventListener('click', (e) => e.stopPropagation());
   return link;
 }
@@ -61,6 +61,16 @@ function youtubeLink(watchUrl: string): HTMLAnchorElement {
  * An implicit one (play-all, auto-play, Resume) moves on to the next channel instead.
  */
 type PlaybackOrigin = 'explicit' | 'implicit';
+
+// Official broadcaster pages, not replacement stream URLs. Availability and
+// authentication remain controlled by the broadcaster.
+const ANDROID_BROADCASTER_PAGES:Record<string,string>={
+  sky:'https://news.sky.com/watch-live',
+  cnn:'https://www.cnn.com/live-tv',
+  'abc-news':'https://abcnews.go.com/Live',
+  'cbc-news':'https://www.cbc.ca/player/news/live',
+  'fox-news':'https://www.foxnews.com/video',
+};
 
 export class LiveNewsPanel extends Panel {
   private channels: LiveChannel[] = [];
@@ -820,6 +830,8 @@ export class LiveNewsPanel extends Panel {
     }
     const official= isAndroidIndependent()&&channel.handle&&/^@[A-Za-z0-9_.-]+$/.test(channel.handle)?'https://www.youtube.com/'+channel.handle+'/live':null;
     if (watchUrl || official) actions.appendChild(youtubeLink((official||watchUrl)!));
+    const broadcaster=isAndroidIndependent()?ANDROID_BROADCASTER_PAGES[channel.id]:undefined;
+    if(broadcaster)actions.appendChild(youtubeLink(broadcaster,'Open broadcaster website'));
 
     card.append(icon, text, actions);
     // #6557: a terminal offline state is authoritative content.
@@ -884,6 +896,7 @@ export class LiveNewsPanel extends Panel {
       onAudioAvailabilityChange: (availability) => {
         if (!isCurrent()) return;
         this.audioAvailability = availability;
+        if(isAndroidIndependent())this.element.dataset.androidLiveAudio=availability;
         this.updateMuteIcon();
       },
       onPlayingChange: (playing) => {
@@ -911,6 +924,12 @@ export class LiveNewsPanel extends Panel {
 
   private onVideoState(channel: LiveChannel, state: LiveVideoState): void {
     this.videoPhase = state.phase;
+    if(isAndroidIndependent()){
+      this.element.dataset.androidLiveChannel=channel.id;
+      this.element.dataset.androidLivePhase=state.phase;
+      this.element.dataset.androidLiveReason='reason' in state?state.reason:'';
+      console.info('[WM Android video]',channel.id,state.phase,'reason' in state?state.reason:'');
+    }
     if (state.phase !== 'connecting') this.clearChannelLoadingState();
     switch (state.phase) {
       case 'connecting': {

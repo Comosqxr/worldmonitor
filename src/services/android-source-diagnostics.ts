@@ -45,6 +45,12 @@ export const probes: Probe[] = [
   }},
 ];
 
+let refreshNews:(()=>Promise<void>)|null=null;
+export function bindAndroidNewsRefresh(handler:()=>Promise<void>,signal:AbortSignal):void{
+  refreshNews=handler;
+  signal.addEventListener('abort',()=>{if(refreshNews===handler)refreshNews=null;},{once:true});
+}
+
 export function installAndroidSourceDiagnostics():void {
   if(!isAndroidIndependent()||typeof document==='undefined')return;
   const mount=()=>{
@@ -71,14 +77,35 @@ export function installAndroidSourceDiagnostics():void {
     const heading=document.createElement('h2');
     heading.id='android-direct-feed-heading';heading.textContent='Independent live feeds';
     const note=document.createElement('p');
-    note.textContent='Checks real public sources using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Sources not listed here may require a separate licensed feed or backend.';
+    note.textContent='Checks real public sources using your device. Prices and observations carry provider-specific delays; responses may be cached for up to an hour. US weather only. Adding a panel from More does not install its data provider. Other original panels may still require a separate licensed feed or backend.';
     const check=document.createElement('button');
     check.type='button';check.textContent='Check feeds';
+    const refresh=document.createElement('button');
+    refresh.id='android-refresh-news';refresh.type='button';refresh.textContent='Refresh dashboard news';
+    const refreshStatus=document.createElement('p');
+    refreshStatus.id='android-refresh-news-status';refreshStatus.setAttribute('role','status');
+    refreshStatus.textContent='News refreshes every five minutes while open. Manual refresh respects a one-minute cooldown and provider rate limits. A new check may return the same headlines.';
+    refresh.addEventListener('click',async()=>{
+      if(!refreshNews){refreshStatus.textContent='Dashboard is still starting. Try again shortly.';return;}
+      refresh.disabled=true;refreshStatus.dataset.state='running';
+      refreshStatus.textContent='Checking publishers and updating news panels...';
+      try{
+        await refreshNews();
+        const panels=Array.from(document.querySelectorAll<HTMLElement>('[data-android-news-category]'));
+        const loaded=panels.filter(p=>p.dataset.androidNewsStatus==='loaded').length;
+        const stale=panels.filter(p=>p.dataset.androidNewsStatus==='stale').length;
+        const fetched=panels.map(p=>Number(p.dataset.androidNewsFetchedAt||0)).filter(n=>n>0);
+        const oldest=fetched.length?new Date(Math.min(...fetched)).toLocaleTimeString():'not available';
+        refreshStatus.textContent='Check finished: '+loaded+' mounted news panels returned articles; '+stale+' stale. Oldest successful response: '+oldest+'. Scroll to other enabled panels to view them. Publishers may not have posted new articles.';
+        refreshStatus.dataset.state='complete';
+      }catch(e){refreshStatus.textContent='News refresh failed: '+(e instanceof Error?e.message:String(e));refreshStatus.dataset.state='failed';}
+      finally{refresh.disabled=false;}
+    });
     const close=document.createElement('button');
     close.type='button';close.textContent='Close';
     const results=document.createElement('div');
     results.setAttribute('aria-live','polite');
-    dialog.append(heading,note,check,close,results);
+    dialog.append(heading,note,refresh,refreshStatus,check,close,results);
     document.body.append(launcher,dialog);
     let running=false;
     const run=async()=>{

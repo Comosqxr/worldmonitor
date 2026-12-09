@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/services/android-direct-sources';
 // One playback of a live video source. Tries each entry through the official player, keeps only
 // what is verified live, and tells the panel what to show. Panels render words from LiveVideoState;
 // they never see YT.Player, hls.js, player error codes or sidecar bridge messages.
@@ -554,8 +555,13 @@ function mountHls(container: HTMLElement, candidate: Extract<Candidate, { kind: 
       hls = instance;
       instance.on(Hls.Events.MANIFEST_LOADED, () => { loadStage = 'level-loading'; });
       instance.on(Hls.Events.LEVEL_LOADED, (_event, data) => { manifest = data.details.live ? 'live' : 'vod'; });
+      let audioBufferSeen=false;
       instance.on(Hls.Events.BUFFER_CREATED, (_event, { tracks }) => {
-        context.onAudioAvailabilityChange?.(tracks.audio ? 'available'
+        if(tracks.audio)audioBufferSeen=true;
+        // A video-only buffer event can precede the separate audio buffer.
+        // On Android keep the mute control usable unless absence is proven.
+        context.onAudioAvailabilityChange?.(audioBufferSeen ? 'available'
+          : isAndroidIndependent() ? 'unknown'
           : tracks.video && !tracks.audiovideo ? 'unavailable' : 'unknown');
       });
       instance.on(Hls.Events.ERROR, (_event, data) => {
@@ -725,7 +731,9 @@ export function openLiveVideo(container: HTMLElement, options: LiveVideoOptions)
     const step = advanceChain(state, { type: 'verdict', verdict }, parsed, Date.now());
     if (verdict.verdict !== 'live' && step.state.phase !== 'recording' && step.state.phase !== 'unverified') {
       recentFailures.set(failureKey(slot, candidate), Date.now());
-      track('live-video-attempt-failed', { slot, kind: candidate.kind, ...attemptOutcome(verdict, transport) });
+      const details=attemptOutcome(verdict,transport);
+      if(isAndroidIndependent())console.info('[WM Android video attempt]',slot,candidate.kind,JSON.stringify(details));
+      track('live-video-attempt-failed', { slot, kind: candidate.kind, ...details });
     }
     if (verdict.verdict === 'unverifiable' && verdict.reason === 'not-started') {
       heldThisMount = true;

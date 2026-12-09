@@ -8,6 +8,7 @@ export interface AndroidNewsOutcome {
   count:number;
   status:'loaded'|'stale'|'unavailable';
   error:string;
+  fetchedAt?:number;
 }
 const outcomes = new WeakMap<object,Map<string,AndroidNewsOutcome>>();
 export function recordAndroidNewsOutcome(owner:object,category:string,outcome:AndroidNewsOutcome):void{
@@ -22,6 +23,7 @@ export function applyAndroidNewsOutcome(element:HTMLElement,category:string,outc
   element.dataset.androidNewsCategory=category;
   element.dataset.androidNewsCount=String(outcome.count);
   element.dataset.androidNewsStatus=outcome.status;
+  element.dataset.androidNewsFetchedAt=String(outcome.fetchedAt??0);
   if(outcome.error)element.dataset.androidNewsError=outcome.error;
   else delete element.dataset.androidNewsError;
 }

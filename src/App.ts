@@ -1,3 +1,4 @@
+import { bindAndroidNewsRefresh } from '@/services/android-source-diagnostics';
 import { androidDirectNewsNames, isAndroidIndependent } from '@/services/android-direct-sources';
 import type { Monitor, PanelConfig, MapLayers } from '@/types';
 import { WEB_APP_ORIGIN } from '@/config/web-origin';
@@ -3251,6 +3252,11 @@ export class App {
     // independently, so it must not be gated behind loadAllData() which can hang.
     this.handleDeepLinks();
 
+    // Independent refresh must not wait for backend-dependent bootstrap fan-out.
+    if(isAndroidIndependent()){
+      bindAndroidNewsRefresh(()=>this.dataLoader.refreshAndroidNews(true),this.lifecycleController.signal);
+      this.refreshScheduler.scheduleRefresh('news',()=>this.dataLoader.refreshAndroidNews(true),5*60_000);
+    }
     // Phase 6: Data loading
     this.dataLoader.syncDataFreshnessWithLayers();
     const slowTierReady = this.waitForSlowBootstrapCheckpoint();
@@ -4244,7 +4250,7 @@ export class App {
 
   private setupRefreshIntervals(): void {
     // Always refresh news for all variants
-    this.refreshScheduler.scheduleRefresh('news', () => this.dataLoader.loadNews(), REFRESH_INTERVALS.feeds);
+    if(!isAndroidIndependent())this.refreshScheduler.scheduleRefresh('news', () => this.dataLoader.loadNews(), REFRESH_INTERVALS.feeds);
     // Registration (and its immediate first hydration) is deferred to
     // post-paint idle: freshness badges are below-the-fold decoration, so the
     // fetch must not compete with the LCP-window requests (#4907, #4890).

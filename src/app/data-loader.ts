@@ -1942,6 +1942,7 @@ export class DataLoaderManager implements AppModule {
     options: NewsCategoryLoadOptions = { recordBaselineSample: true, digestPending: false },
     generation = this.newsLoadGeneration,
     recordSelectedFreshness: (servedStale: boolean) => void = () => undefined,
+    forceDirect = false,
   ): Promise<NewsItem[]> {
     try {
       const digest = digestSelection?.digest;
@@ -1950,7 +1951,7 @@ export class DataLoaderManager implements AppModule {
 
       if(isAndroidIndependent()){
         const names=selectAndroidNewsNames(category,this.ctx.disabledSources);
-        const direct=await loadAndroidNews(category,names);
+        const direct=await loadAndroidNews(category,names,forceDirect);
         if(!this.isCurrentNewsLoad(generation))return [];
         const failed=direct.succeeded===0;
         const items=failed?this.getStaleNewsItems(category).filter(i=>names.has(i.source)):direct.items;
@@ -1958,7 +1959,8 @@ export class DataLoaderManager implements AppModule {
           !names.size?'All direct publishers disabled in Sources':
           direct.failures.slice(0,2).join(' | ')||'No usable headlines from direct publishers'):'';
         recordAndroidNewsOutcome(this.ctx.newsByCategory,category,{
-          count:items.length,status:failed?(items.length?'stale':'unavailable'):'loaded',error
+          count:items.length,status:failed?(items.length?'stale':'unavailable'):'loaded',error,
+          fetchedAt:direct.fetchedAt||readAndroidNewsOutcome(this.ctx.newsByCategory,category)?.fetchedAt||0
         });
         recordSelectedFreshness(failed&&items.length>0);
         this.setNewsRefreshDegraded(category,failed||direct.succeeded<direct.attempted);
@@ -2592,7 +2594,20 @@ export class DataLoaderManager implements AppModule {
     while (this.activeNewsLoad) await this.activeNewsLoad;
   }
 
-  async loadNews(options: { onFirstPaint?: () => void } = {}): Promise<void> {
+  private androidRefreshInFlight:Promise<void>|null=null;
+
+  refreshAndroidNews(forceDirect=false):Promise<void>{
+    if(this.ctx.isDestroyed)return Promise.resolve();
+    if(this.androidRefreshInFlight)return this.androidRefreshInFlight;
+    const task:Promise<void>=this.loadNews({forceDirect}).finally(()=>{
+      if(this.androidRefreshInFlight===task)this.androidRefreshInFlight=null;
+    });
+    this.androidRefreshInFlight=task;
+    return task;
+  }
+
+  async loadNews(options: { onFirstPaint?: () => void; forceDirect?:boolean } = {}): Promise<void> {
+    const forceDirect=options.forceDirect??false;
     const generation = this.beginNewsLoad();
     // Reset happy variant accumulator for fresh pipeline run
     if (SITE_VARIANT === 'happy') {
@@ -2648,6 +2663,7 @@ export class DataLoaderManager implements AppModule {
             options,
             generation,
             servedStale => categoryServedStale.set(key, servedStale),
+            forceDirect,
           )
         ),
         loadIntel: loadsIntel

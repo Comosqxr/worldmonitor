@@ -71,6 +71,7 @@ try{
         return {category,present:!!p,deferred:!!p?.hasAttribute('data-deferred-panel'),
           count:Number(p?.dataset.androidNewsCount||0),status:p?.dataset.androidNewsStatus||'not-loaded',
           error:p?.dataset.androidNewsError||'',
+          fetchedAt:Number(p?.dataset.androidNewsFetchedAt||0),
           rendered:p?.querySelectorAll('.item[data-news-id]:not(.item-render-error)').length||0,
           text:p?.innerText.slice(0,200)||''};
       })
@@ -87,6 +88,27 @@ try{
   for(const category of expected)assert(state.news.some(p=>p.category===category&&p.status==='loaded'&&p.rendered>0),'No rendered Android headlines for '+category);
   assert(state.livePanel,'Live News panel is missing from Android layout');
   console.log('Android installed-app smoke: all ten configured news panels rendered articles; Live News panel present. Stream playback not verified.');
+  if(process.argv.includes('--refresh')){
+    const before=new Map(state.news.map(p=>[p.category,p.fetchedAt]));
+    assert([...before.values()].every(n=>n>0),'Missing actual provider response timestamps');
+    console.log('Waiting 65 seconds for publisher cooldown before testing manual refresh...');
+    await delay(65000);
+    assert(await evaluate("(()=>{const b=document.getElementById('android-refresh-news');if(!b)return false;b.click();return true;})()"),'Refresh dashboard news button missing');
+    let status;
+    for(let i=0;i<100;i++){
+      status=await evaluate("document.getElementById('android-refresh-news-status')?.dataset.state||''");
+      if(status==='complete'||status==='failed')break;
+      await delay(2000);
+    }
+    assert.equal(status,'complete','Manual refresh did not finish');
+    const after=await evaluate("JSON.stringify(Array.from(document.querySelectorAll('[data-android-news-category]')).map(p=>({category:p.dataset.androidNewsCategory,fetchedAt:Number(p.dataset.androidNewsFetchedAt||0),status:p.dataset.androidNewsStatus,rendered:p.querySelectorAll('.item[data-news-id]:not(.item-render-error)').length})))").then(JSON.parse);
+    console.log(JSON.stringify({refresh:after}));
+    for(const category of expected){
+      const p=after.find(p=>p.category===category);
+      assert(p&&p.status==='loaded'&&p.rendered>0&&p.fetchedAt>before.get(category),'No newly fetched rendered news for '+category);
+    }
+    console.log('Manual refresh: all ten categories received newer successful provider responses and retained rendered articles. Headline changes depend on publishers.');
+  }
 }finally{
   ws?.close();
   try{adb('forward','--remove','tcp:9222');}catch{}

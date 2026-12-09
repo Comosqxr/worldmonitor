@@ -109,7 +109,17 @@ function errorText(e:unknown):string {
   return String(e);
 }
 
-const cache = new Map<string,{ expires:number; promise:Promise<string> }>();
+type CacheEntry={expires:number; startedAt:number; fetchedAt:number; pending:boolean; failed:boolean; promise:Promise<string>};
+const cache = new Map<string,CacheEntry>();
+const MANUAL_MIN_AGE_MS=60_000;
+class DirectHttpError extends Error {
+  constructor(status:number,readonly retryAt:number){
+    super('Source HTTP '+status+(status>=300&&status<400?' (redirect; not followed)':''));
+  }
+}
+export function directSourceFetchedAt(url:string):number {
+  return cache.get(url)?.fetchedAt??0;
+}
 const waiting: Array<() => void> = [];
 let active = 0;
 async function acquire(): Promise<void> {
@@ -121,7 +131,7 @@ function release(): void {
   if (next) next(); else active--;
 }
 
-async function fetchText(url: string): Promise<string> {
+async function fetchText(url: string, refresh=false): Promise<string> {
   await acquire();
   try {
     const rss = rssUrls.has(url);
@@ -130,7 +140,7 @@ async function fetchText(url: string): Promise<string> {
     const cap = typeof window === 'undefined' ? undefined : (window as unknown as {Capacitor?:NativeBridge}).Capacitor;
     let response: Response;
     if (isAndroidIndependent()) {
-      const options={url,headers:{Accept:accept,'User-Agent':'WorldMonitor-Android-Independent/1.0 (personal-use dashboard)'},
+      const options={url,headers:{Accept:accept,'User-Agent':'WorldMonitor-Android-Independent/1.0 (personal-use dashboard)',...(refresh?{'Cache-Control':'no-cache'}:{})},
         responseType:'text',connectTimeout:8000,readTimeout:12000,disableRedirects:true};
       try {
         // Prefer the public Capacitor plugin interface; do not silently fall
@@ -144,10 +154,14 @@ async function fetchText(url: string): Promise<string> {
         response=nativePublicResponse(result);
       }catch(e){throw Error('Android HTTP: '+errorText(e));}
     } else {
-      response = await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+      response = await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',...(refresh?{cache:'no-cache' as const}:{}),
         headers:{Accept:accept,...(typeof window==='undefined'?{'User-Agent':'WorldMonitor-Android-Independent/1.0 (personal-use dashboard)'}:{})},signal:AbortSignal.timeout(15000)});
     }
-    if (!response.ok) throw new Error('Source HTTP '+response.status+(response.status>=300&&response.status<400?' (redirect; not followed)':''));
+    if(!response.ok){
+      const header=response.headers.get('retry-after');
+      const retryAt=header?( /^\d+$/.test(header)?Date.now()+Number(header)*1000:Date.parse(header)):0;
+      throw new DirectHttpError(response.status,Number.isFinite(retryAt)?retryAt:0);
+    }
     const text = await response.text();
     if (text.length > 12_000_000) throw new Error('Source response too large');
     if (!text.trim()) throw new Error('Source returned no body');
@@ -157,15 +171,23 @@ async function fetchText(url: string): Promise<string> {
 
 // Dedupe concurrent requests and avoid polling publishers on every panel mount.
 // Failed requests expire quickly, but are never labelled fresh or successful.
-export async function getDirectSourceText(url: string): Promise<string> {
+export async function getDirectSourceText(url: string, options:{refresh?:boolean}={}): Promise<string> {
   if (!directUrls.has(url)) throw new Error('Unregistered independent source');
   const now=Date.now();
   const cached=cache.get(url);
-  if (cached && cached.expires > now) return cached.promise;
-  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,...WB_PUBLIC_INDICATORS.map(p=>p.url)].includes(url)?60:rssUrls.has(url)?10:5)*60_000;
-  const entry={expires:now+ttl,promise:fetchText(url)};
+  // Never duplicate an active request, hammer a failed source, or repeatedly
+  // refresh a successful feed inside the one-minute publisher cooldown.
+  if(cached?.pending)return cached.promise;
+  if(cached&&cached.expires>now&&(!options.refresh||cached.failed||now-cached.fetchedAt<MANUAL_MIN_AGE_MS))return cached.promise;
+  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,...WB_PUBLIC_INDICATORS.map(p=>p.url)].includes(url)?60:5)*60_000;
+  const entry:CacheEntry={expires:now+ttl,startedAt:now,fetchedAt:0,pending:true,failed:false,promise:fetchText(url,!!options.refresh)};
   cache.set(url,entry);
-  void entry.promise.catch(()=>{if(cache.get(url)===entry) entry.expires=Date.now()+60_000;});
+  void entry.promise.then(()=>{
+    entry.pending=false;entry.fetchedAt=Date.now();entry.expires=entry.fetchedAt+ttl;
+  },error=>{
+    entry.pending=false;entry.failed=true;
+    entry.expires=Math.max(Date.now()+5*60_000,error instanceof DirectHttpError?error.retryAt:0);
+  });
   return entry.promise;
 }
 export async function getDirectSourceJson(url: string): Promise<unknown> {
@@ -194,20 +216,22 @@ export function parseAndroidRss(text: string, source: string): NewsItem[] {
   }
   return result;
 }
-export async function loadAndroidNews(category:string,enabled:ReadonlySet<string>):Promise<{
-  items:NewsItem[]; attempted:number; succeeded:number; failures:string[];
+export async function loadAndroidNews(category:string,enabled:ReadonlySet<string>,refresh=false):Promise<{
+  items:NewsItem[]; attempted:number; succeeded:number; failures:string[]; fetchedAt:number;
 }>{
   const feeds=(ANDROID_NEWS_FEEDS[category]??[]).filter(f=>enabled.has(f.name));
-  const results=await Promise.allSettled(feeds.map(async f=>parseAndroidRss(await getDirectSourceText(f.url),f.name)));
+  const results=await Promise.allSettled(feeds.map(async f=>parseAndroidRss(await getDirectSourceText(f.url,{refresh}),f.name)));
   const items=new Map<string,NewsItem>();
   const failures:string[]=[];
   let succeeded=0;
+  const fetchedTimes:number[]=[];
   for(const [i,r] of results.entries()){
     if(r.status==='rejected'){failures.push(feeds[i]!.name+': '+errorText(r.reason));continue;}
     if(!r.value.length){failures.push(feeds[i]!.name+': no usable headlines');continue;}
     succeeded++;
+    fetchedTimes.push(directSourceFetchedAt(feeds[i]!.url));
     for(const item of r.value)if(!items.has(item.link))items.set(item.link,item);
   }
   return {items:[...items.values()].sort((a,b)=>b.pubDate.getTime()-a.pubDate.getTime()).slice(0,40),
-    attempted:feeds.length,succeeded,failures};
+    attempted:feeds.length,succeeded,failures,fetchedAt:fetchedTimes.length?Math.min(...fetchedTimes):0};
 }
