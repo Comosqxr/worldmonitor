@@ -257,6 +257,28 @@ describe('PizzIntIndicator first-reading replay', () => {
 });
 
 describe('AnalystFloatingHud open-epoch cancellation', () => {
+  it('does not mount or open the hosted analyst dock in independent Android', async () => {
+    const { PanelLayoutManager } = await import('@/app/panel-layout');
+    const container = document.getElementById('app')!;
+    const ctx = { container, isDestroyed: false, panelSettings: {}, panels: {} } as unknown as AppContext;
+    const layout = new PanelLayoutManager(ctx, {} as never) as unknown as {
+      setupAnalystFloatingHud: () => void;
+      revealAnalystPanel: () => void;
+      loadAnalystFloatingHud: unknown;
+    };
+    vi.stubGlobal('location', new URL('https://wm-local.invalid'));
+    try {
+      const original = container.innerHTML;
+      layout.setupAnalystFloatingHud();
+      layout.revealAnalystPanel();
+      expect(container.innerHTML).toBe(original);
+      expect(layout.loadAnalystFloatingHud).toBeNull();
+      expect(mocks.hudOpens).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('cancels a pending wm:open-analyst presentation when the dashboard tab changes mid-import', async () => {
     vi.resetModules();
     mocks.hudReady = makeDeferred();

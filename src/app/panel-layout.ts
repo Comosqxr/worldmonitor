@@ -919,7 +919,7 @@ export class PanelLayoutManager implements AppModule {
     attemptsLeft = 12,
     surface: AnalystEntrySurface = 'activation',
   ): void {
-    if (this.ctx.isDestroyed || typeof document === 'undefined') return;
+    if (isAndroidIndependent() || this.ctx.isDestroyed || typeof document === 'undefined') return;
     if (this.analystFloatingHud) {
       void this.analystFloatingHud.open({ surface, angle: 'open' });
       return;
@@ -1004,6 +1004,11 @@ export class PanelLayoutManager implements AppModule {
       window.removeEventListener('wm:open-analyst', this.boundOpenAnalystHandler);
       this.boundOpenAnalystHandler = null;
     }
+
+    // The hosted analyst is not available in the independent Android app.
+    // Do not mount its promotional strip, dock, or placeholder.
+    this.loadAnalystFloatingHud = null;
+    if (isAndroidIndependent()) return;
 
     // Reserve the 45px mobile briefing strip slot before first paint so
     // lazy-loading AnalystFloatingHud never shifts #panelsGrid on mobile
