@@ -2,7 +2,7 @@
 import type { CryptoData, MarketData } from '@/types';
 import type { FxEurSpotRow } from './economic/fx-rates';
 import type { SecurityAdvisory } from './security-advisories';
-import { FRED_CURVE_URL, FRED_MACRO_URLS, ANDROID_SECTOR_QUOTES, ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
+import { ECB_ESTR_URL, STABLECOIN_URL, FRED_CURVE_URL, FRED_MACRO_URLS, ANDROID_SECTOR_QUOTES, ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
   WB_PUBLIC_INDICATORS, ANDROID_ADVISORY_FEEDS, getDirectSourceJson,
   getDirectSourceText, parseAndroidRss } from './android-direct-sources';
 
@@ -139,4 +139,41 @@ export async function fetchAndroidFred(which:'curve'|'macro'){
   const results:ReturnType<typeof parseFredCsv>={};
   for(const r of reads)if(r.status==='fulfilled')Object.assign(results,r.value);
   return {results};
+}
+
+// DeFiLlama supplies circulating token counts and USD prices, not exchange volume.
+export function parseAndroidStablecoins(payload: unknown) {
+  const assets = obj(payload).peggedAssets;
+  if (!Array.isArray(assets)) throw Error('Invalid stablecoin response');
+  const rows = assets.map(obj).flatMap(a => {
+    const supply = num(obj(a.circulating).peggedUSD);
+    const previous = num(obj(a.circulatingPrevDay).peggedUSD);
+    const price = num(a.price);
+    const symbol = str(a.symbol), name = str(a.name);
+    if (a.pegType !== 'peggedUSD' || supply === null || supply <= 0 ||
+        price === null || price <= 0 || !name || !symbol) return [];
+    return [{ symbol, name, supply, price, deviation: (price - 1) * 100,
+      supplyChange: previous !== null && previous > 0 ? (supply / previous - 1) * 100 : null }];
+  }).sort((a,b) => b.supply - a.supply).slice(0, 20);
+  if (!rows.length) throw Error('No priced USD stablecoins');
+  return rows;
+}
+export async function fetchAndroidStablecoins() {
+  return parseAndroidStablecoins(await getDirectSourceJson(STABLECOIN_URL));
+}
+
+// ECB EST series: TIME_PERIOD and OBS_VALUE precede free-text metadata.
+export function parseAndroidEstr(csv: string) {
+  const [header, ...lines] = csv.trim().split(/\r?\n/);
+  if (!header?.startsWith('KEY,FREQ,BENCHMARK_ITEM,DATA_TYPE_EST,TIME_PERIOD,OBS_VALUE,')) throw Error('Unexpected ECB rate response');
+  const observations = lines.flatMap(line => {
+    const [key,,,, day, value] = line.split(',');
+    const rate = num(value);
+    return key === 'EST.B.EU000A2X2A25.WT' && date(day) && rate !== null ? [{ date: day!, value: rate }] : [];
+  }).sort((a,b) => a.date.localeCompare(b.date));
+  if (!observations.length) throw Error('No ECB rate observations');
+  return { observations };
+}
+export async function fetchAndroidEstr() {
+  return parseAndroidEstr(await getDirectSourceText(ECB_ESTR_URL));
 }

@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { Panel } from './Panel';
 import { getRpcBaseUrl } from '@/services/rpc-client';
 import { t } from '@/services/i18n';
@@ -38,6 +39,33 @@ export class StablecoinPanel extends Panel {
   }
 
   public async fetchData(): Promise<void> {
+    if (isAndroidIndependent()) {
+      this.showLoading();
+      try {
+        const { fetchAndroidStablecoins } = await import('@/services/android-expanded-data');
+        const rows = await fetchAndroidStablecoins();
+        if (!this.element.isConnected) return;
+        this.setSafeContent(safeHtml`
+          <div class="stablecoin-container">
+            <div>DeFiLlama · 20 largest priced USD-pegged tokens · reported circulating supply</div>
+            <div class="stable-supply-list">${joinSafeHtml(rows.map(c => safeHtml`
+              <div class="stable-row">
+                <div class="stable-info"><span class="stable-symbol">${c.symbol}</span>
+                <span class="stable-name">${c.name}</span></div>
+                <div class="stable-price">$${c.price.toFixed(4)}</div>
+                <div class="stable-peg">Peg deviation: ${c.deviation.toFixed(2)}%</div>
+              </div>
+              <div class="stable-supply-row">
+                <span>Supply: ${c.supply.toLocaleString('en-US', { maximumFractionDigits: 0 })} tokens</span>
+                <span>24h supply change: ${c.supplyChange === null ? 'N/A' : c.supplyChange.toFixed(2) + '%'}</span>
+              </div>`))}</div>
+            <div>Exchange volume and source observation timestamps are not provided by this endpoint.</div>
+          </div>`);
+      } catch (e) {
+        if (this.element.isConnected) this.showError(e instanceof Error ? e.message : 'Stablecoin source unavailable', () => void this.fetchData());
+      }
+      return;
+    }
     const hydrated = getHydratedData('stablecoinMarkets') as StablecoinResult | undefined;
     if (hydrated?.stablecoins?.length) {
       this.data = hydrated;

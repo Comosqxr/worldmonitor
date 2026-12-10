@@ -2,7 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const pkg='org.wmcommunity.android.independent';
-const adb=(...args)=>execFileSync('adb',['-s',process.env.ANDROID_SERIAL||'emulator-5554',...args],{encoding:'utf8',timeout:15000}).trim();
+const adb=(...args)=>execFileSync('adb',[...(process.env.ANDROID_SERIAL?['-s',process.env.ANDROID_SERIAL]:[]),...args],{encoding:'utf8',timeout:15000}).trim();
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let ws;
 try{
@@ -52,7 +52,7 @@ try{
     }
   }
   const ids=['markets','crypto','fx','heatmap','macro-signals','fear-greed','aaii-sentiment','market-breadth','news-market-correlation','yield-curve','earnings-calendar','material-events','economic-calendar','cot-positioning','liquidity-shifts','positioning-247','gold-intelligence','etf-flows','stablecoins','polymarket','hormuz-tracker','oil-inventories','fuel-prices','storage-facility-map','energy-disruptions','energy-risk-overview','pipeline-status','energy-crisis','fuel-shortages','macro-tiles','supply-chain','bigmac','gulf-economies','economic','china-corridors','national-debt','sanctions-pressure','china-activity-nowcast','fsi','energy-complex'];
-  console.log('Open Markets & Finance in the emulator before continuing. Waiting 15 seconds.');
+  console.log('Open Markets & Finance on the connected device or emulator before continuing. Waiting 15 seconds.');
   await delay(15000);
   for(const panel of ids){
     try{

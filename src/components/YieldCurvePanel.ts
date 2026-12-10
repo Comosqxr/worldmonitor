@@ -255,12 +255,13 @@ export class YieldCurvePanel extends Panel {
     this.showLoading();
     try {
       const client = getEconomicClient();
-      const [fredResp, ecbResp] = await Promise.allSettled([
+      const [fredResp, ecbResp, estrResp] = await Promise.allSettled([
         isAndroidIndependent() ? import('@/services/android-expanded-data').then(m => m.fetchAndroidFred('curve')) : client.getFredSeriesBatch({
           seriesIds: [...SERIES_IDS, 'ESTR', 'EURIBOR3M', 'EURIBOR6M', 'EURIBOR1Y'],
           limit: 36,
         }),
         isAndroidIndependent() ? Promise.resolve(undefined) : client.getEuYieldCurve({}),
+        isAndroidIndependent() ? import('@/services/android-expanded-data').then(m => m.fetchAndroidEstr()) : Promise.resolve(undefined),
       ]);
 
       const results = fredResp.status === 'fulfilled' ? (fredResp.value.results ?? {}) : {};
@@ -278,14 +279,15 @@ export class YieldCurvePanel extends Panel {
         : null;
 
       this._rateRows = [
-        { id: 'ESTR', label: 'Euro short-term rate', obs: results['ESTR']?.observations ?? [], color: 'var(--semantic-positive)' },
+        { id: 'ESTR', label: 'Euro short-term rate', obs: estrResp.status === 'fulfilled' && estrResp.value ? estrResp.value.observations : results['ESTR']?.observations ?? [], color: 'var(--semantic-positive)' },
         { id: 'EURIBOR3M', label: 'EURIBOR 3M', obs: results['EURIBOR3M']?.observations ?? [], color: 'var(--semantic-info)' },
         { id: 'EURIBOR6M', label: 'EURIBOR 6M', obs: results['EURIBOR6M']?.observations ?? [], color: '#9b59b6' },
         { id: 'EURIBOR1Y', label: 'EURIBOR 1Y', obs: results['EURIBOR1Y']?.observations ?? [], color: 'var(--semantic-high)' },
       ];
 
       const validCount = this._current.filter(p => p.value !== null).length;
-      if (validCount === 0) {
+      if (validCount === 0 && this._rateRows.some(r => r.obs.length)) this._tab = 'rates';
+      if (validCount === 0 && !this._rateRows.some(r => r.obs.length)) {
         if (!this._hasData) this.showError('No yield data available', () => void this.fetchData());
         return false;
       }
