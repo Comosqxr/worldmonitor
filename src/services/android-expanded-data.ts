@@ -2,7 +2,7 @@
 import type { CryptoData, MarketData } from '@/types';
 import type { FxEurSpotRow } from './economic/fx-rates';
 import type { SecurityAdvisory } from './security-advisories';
-import { ECB_ESTR_URL, STABLECOIN_URL, FRED_CURVE_URL, FRED_MACRO_URLS, ANDROID_SECTOR_QUOTES, ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
+import { BLS_CALENDAR_URL, BIG_MAC_DATA_URL, EIA_CRUDE_STOCKS_URL, BLS_CPI_URL, CRYPTO_FEAR_GREED_URL, ECB_ESTR_URL, STABLECOIN_URL, FRED_CURVE_URL, FRED_MACRO_URLS, ANDROID_SECTOR_QUOTES, ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
   WB_PUBLIC_INDICATORS, ANDROID_ADVISORY_FEEDS, getDirectSourceJson,
   getDirectSourceText, parseAndroidRss } from './android-direct-sources';
 
@@ -176,4 +176,83 @@ export function parseAndroidEstr(csv: string) {
 }
 export async function fetchAndroidEstr() {
   return parseAndroidEstr(await getDirectSourceText(ECB_ESTR_URL));
+}
+
+// BLS CPI-U all items, US city average, not seasonally adjusted.
+export function parseAndroidBlsCpi(payload: unknown) {
+  const result = obj(payload);
+  const series = obj(result.Results).series;
+  if (result.status !== 'REQUEST_SUCCEEDED' || !Array.isArray(series)) throw Error('BLS CPI unavailable');
+  const data = obj(series.find(s => obj(s).seriesID === 'CUUR0000SA0')).data;
+  if (!Array.isArray(data)) throw Error('BLS CPI series missing');
+  const observations = data.map(obj).flatMap(r => {
+    const year = str(r.year), period = str(r.period), value = num(r.value);
+    if (!/^\d{4}$/.test(year) || !/^M(0[1-9]|1[0-2])$/.test(period) || value === null || value <= 0) return [];
+    return [{ date: year + '-' + period.slice(1) + '-01', value }];
+  }).sort((a,b) => a.date.localeCompare(b.date));
+  if (!observations.length) throw Error('BLS CPI observations missing');
+  return { observations };
+}
+export async function fetchAndroidBlsCpi() {
+  return parseAndroidBlsCpi(await getDirectSourceJson(BLS_CPI_URL));
+}
+export function parseAndroidCryptoFearGreed(payload: unknown) {
+  const data = obj(payload).data;
+  if (!Array.isArray(data)) throw Error('Crypto sentiment unavailable');
+  const rows = data.map(obj).flatMap(r => {
+    const value = num(r.value), timestamp = num(r.timestamp), label = str(r.value_classification);
+    if (value === null || value < 0 || value > 100 || timestamp === null || timestamp <= 0 || timestamp * 1000 > Date.now() || !label) return [];
+    return [{ value, label, date: new Date(timestamp * 1000).toISOString().slice(0,10), timestamp }];
+  }).sort((a,b) => b.timestamp-a.timestamp);
+  if (!rows.length) throw Error('No valid crypto sentiment observation');
+  return rows;
+}
+export async function fetchAndroidCryptoFearGreed() {
+  return parseAndroidCryptoFearGreed(await getDirectSourceJson(CRYPTO_FEAR_GREED_URL));
+}
+
+export function parseAndroidBlsCalendar(ics: string, from: string, to: string) {
+  if (!ics.includes('BEGIN:VCALENDAR')) throw Error('Invalid BLS calendar');
+  const events = ics.replace(/\r?\n[ \t]/g,'').split('BEGIN:VEVENT').slice(1).flatMap(block => {
+    const start = /^DTSTART(?:;[^:\r\n]+)?:([0-9]{8})/m.exec(block)?.[1];
+    const summary = /^SUMMARY:([^\r\n]+)/m.exec(block)?.[1];
+    if (!start || !summary || /^STATUS:CANCELLED/m.test(block)) return [];
+    const day = start.slice(0,4)+'-'+start.slice(4,6)+'-'+start.slice(6,8);
+    if (!date(day) || day<from || day>to) return [];
+    return [{ date:day, event:summary.replace(/\\([,;\\])/g,'$1').replace(/\\n/gi,' '),
+      country:'US', impact:'', actual:'', estimate:'', previous:'', unit:'' }];
+  });
+  return events.sort((a,b)=>a.date.localeCompare(b.date));
+}
+export async function fetchAndroidBlsCalendar(from:string,to:string) {
+  return parseAndroidBlsCalendar(await getDirectSourceText(BLS_CALENDAR_URL),from,to);
+}
+export function parseAndroidBigMac(csv: string) {
+  if (!csv.startsWith('date,iso_a3,currency_code,name,local_price,dollar_ex,dollar_price,')) throw Error('Invalid Big Mac dataset');
+  const rows = csv.split(/\r?\n/).slice(1).flatMap(line => {
+    const m = /^(\d{4}-\d{2}-\d{2}),([A-Z]{3}),[A-Z]{3},(?:"((?:[^"]|"")*)"|([^,]*)),[^,]*,[^,]*,([^,]*),/.exec(line);
+    if(!m) return [];
+    const usdPrice=num(m[5]);
+    return date(m[1]) && usdPrice!==null && usdPrice>0 ? [{date:m[1]!,code:m[2]!,name:(m[3]??m[4]??'').replace(/""/g,'"'),usdPrice}] : [];
+  });
+  const asOf=rows.reduce((a,r)=>r.date>a?r.date:a,'');
+  if(!asOf) throw Error('No Big Mac price data');
+  return {asOf,rows:rows.filter(r=>r.date===asOf).sort((a,b)=>b.usdPrice-a.usdPrice)};
+}
+export async function fetchAndroidBigMac() {
+  return parseAndroidBigMac(await getDirectSourceText(BIG_MAC_DATA_URL));
+}
+export function parseAndroidCrudeStocks(html:string) {
+  // EIA historical page: stocks excluding SPR, in thousands of barrels.
+  if(!html.includes('Ending Stocks excluding SPR of Crude Oil') || !html.includes('Thousand Barrels')) throw Error('Unexpected EIA stock series');
+  const rows = [...html.matchAll(/<tr>\s*<td class='B6'>&nbsp;&nbsp;(\d{4})-[A-Za-z]+<\/td>([\s\S]*?)<\/tr>/g)].flatMap(m=>
+    [...m[2]!.matchAll(/<td class='B5'>(\d{2})\/(\d{2})&nbsp;<\/td>\s*<td class='B3'>([\d,]+)&nbsp;/g)].flatMap(r=>{
+      const period=m[1]+'-'+r[1]+'-'+r[2], value=num(r[3]!.replace(/,/g,''));
+      return date(period) && value!==null && value>=0 ? [{period,stocksMb:value/1000}]:[];
+    }));
+  if(!rows.length) throw Error('No EIA crude inventory observations');
+  return rows.sort((a,b)=>b.period.localeCompare(a.period)).slice(0,26);
+}
+export async function fetchAndroidCrudeStocks() {
+  return parseAndroidCrudeStocks(await getDirectSourceText(EIA_CRUDE_STOCKS_URL));
 }

@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { Panel } from './Panel';
 import { t } from '@/services/i18n';
 import { escapeHtml, unsafeRawHtml } from '@/utils/sanitize';
@@ -16,6 +17,15 @@ export class BigMacPanel extends Panel {
 
   public async fetchData(): Promise<void> {
     try {
+      if (isAndroidIndependent()) {
+        const {fetchAndroidBigMac} = await import('@/services/android-expanded-data');
+        const {asOf,rows} = await fetchAndroidBigMac();
+        if (!this.element.isConnected) return;
+        this.setSafeContent(unsafeRawHtml(`<div class="gb-wrapper"><div>Source: The Economist Big Mac Index · survey date: ${escapeHtml(asOf)} · not live menu prices</div>
+          <div class="gb-scroll"><table class="wm-table gb-table"><thead><tr><th>Country</th><th>USD</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escapeHtml(r.name)}</td><td>$${r.usdPrice.toFixed(2)}</td></tr>`).join('')}</tbody></table></div>
+          <div>No weekly price estimates. <a href="https://github.com/TheEconomist/big-mac-data" target="_blank" rel="noopener noreferrer">Data source</a></div></div>`, 'escaped published survey rows'));
+        return;
+      }
       const hydrated = (await ensureHydrated('bigmac')) as ListBigMacPricesResponse | undefined;
       if (hydrated?.countries?.length) {
         if (!this.element?.isConnected) return;

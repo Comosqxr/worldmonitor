@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl, rpcFetch } from '@/services/rpc-client';
 import { MarketServiceClient } from '@/services/generated-rpc-clients';
@@ -187,6 +188,25 @@ export class FearGreedPanel extends Panel {
   }
 
   public async fetchData(): Promise<boolean> {
+    if (isAndroidIndependent()) {
+      this.showLoading();
+      try {
+        const { fetchAndroidCryptoFearGreed } = await import('@/services/android-expanded-data');
+        const [latest, prior] = await fetchAndroidCryptoFearGreed();
+        if (!latest || !this.element.isConnected) return false;
+        this.setSafeContent(unsafeRawHtml(`<div style="padding:8px">
+          <div>Crypto Fear &amp; Greed Index — Alternative.me</div>
+          ${renderGauge(latest.value, escapeHtml(latest.label), prior ? latest.value-prior.value : null, scoreColor(latest.value))}
+          <div>Observation: ${escapeHtml(latest.date)} UTC</div>
+          <div>Crypto sentiment only; not the original multi-asset composite.</div>
+          <a href="https://alternative.me/crypto/fear-and-greed-index/" target="_blank" rel="noopener noreferrer">Source: Alternative.me</a>
+        </div>`, 'escaped public sentiment values'));
+        return true;
+      } catch (e) {
+        if (this.element.isConnected) this.showError(e instanceof Error ? e.message : 'Crypto sentiment unavailable', () => void this.fetchData());
+        return false;
+      }
+    }
     const hydrated = getHydratedData('fearGreedIndex') as Record<string, unknown> | undefined;
     const hasBootstrap = hydrated && !hydrated.unavailable;
     if (hasBootstrap) {

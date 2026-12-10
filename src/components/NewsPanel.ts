@@ -85,7 +85,9 @@ export class NewsPanel extends Panel {
    * ribbons persist until seen instead of expiring with the 2-min window. */
   private newSinceAwayIds = new Set<string>();
   private windowedList: WindowedList<PreparedCluster> | null = null;
-  private useVirtualScroll = true;
+  // Direct catalog results are bounded (~40 headlines) and must stay
+  // rendered even if the Android tab temporarily has zero layout height.
+  private useVirtualScroll = !isAndroidIndependent();
   private renderRequestId = 0;
   private searchReveal: { link: string; identity?: NewsIdentity; renderRequestId: number; expiresAt: number } | null = null;
   private searchRevealTimer: ReturnType<typeof setTimeout> | null = null;
@@ -160,7 +162,7 @@ export class NewsPanel extends Panel {
     this.createSortToggle();
     this.createSummarizeButton();
     this.setupActivityTracking();
-    this.initWindowedList();
+    if (this.useVirtualScroll) this.initWindowedList();
     this.setupContentDelegation();
   }
 
@@ -654,7 +656,7 @@ export class NewsPanel extends Panel {
       const clusters = await this.newsServices.clusterNews(items);
       if (requestId !== this.renderRequestId) return;
       const enriched = await enrichWithVelocityML(clusters);
-      if (requestId !== this.renderRequestId) return;
+      if (requestId !== this.renderRequestId || (items.length > 0 && enriched.length === 0)) return;
       this.renderClusters(enriched);
     } catch (error) {
       if (requestId !== this.renderRequestId) return;

@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl, rpcFetch } from '@/services/rpc-client';
 import { EconomicServiceClient } from '@/services/generated-rpc-clients';
@@ -105,6 +106,13 @@ export class EconomicCalendarPanel extends Panel {
       // window a day for users far from UTC, dropping their local "today".
       const fromDate = localYmd(today);
       const toDate = localYmd(addLocalDays(today, 30));
+      if (isAndroidIndependent()) {
+        const { fetchAndroidBlsCalendar } = await import('@/services/android-expanded-data');
+        this._events = await fetchAndroidBlsCalendar(fromDate,toDate);
+        this._hasData = true;
+        this._render();
+        return true;
+      }
       const resp = await client.getEconomicCalendar({ fromDate, toDate });
 
       if (resp.unavailable || !resp.events || resp.events.length === 0) {
@@ -192,7 +200,7 @@ export class EconomicCalendarPanel extends Panel {
       ? `<tr><td colspan="3" class="ec-empty">${escapeHtml(emptyMsgText)}</td></tr>`
       : '';
 
-    const html = `${this._renderRegionTabs()}<div style="padding:0 14px 12px;">
+    const html = `${isAndroidIndependent() ? '<div>Source: US Bureau of Labor Statistics · release schedule only (US labor and inflation data; no forecasts or EU coverage).</div>' : ''}${this._renderRegionTabs()}<div style="padding:0 14px 12px;">
       <table class="wm-table ec-table">
         <colgroup>
           <col style="width:auto">

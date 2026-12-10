@@ -1,4 +1,5 @@
 import { createTimeoutSignal } from '@/services/timeout-signal';
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import { Panel } from './Panel';
 import { t } from '@/services/i18n';
 import { escapeHtml, unsafeRawHtml } from '@/utils/sanitize';
@@ -197,6 +198,17 @@ export class OilInventoriesPanel extends Panel {
 
   public async fetchData(): Promise<void> {
     try {
+      if (isAndroidIndependent()) {
+        const {fetchAndroidCrudeStocks} = await import('@/services/android-expanded-data');
+        const rows = await fetchAndroidCrudeStocks();
+        if (!this.element.isConnected) return;
+        const latest=rows[0]!, prior=rows[1];
+        const chart=buildCrudeOnlyChart([...rows].reverse().map(r=>({period:r.period,crudeMb:r.stocksMb,sprMb:null})));
+        this.setSafeContent(unsafeRawHtml(`<div style="padding:8px"><div>EIA US commercial crude stocks (excludes strategic reserve)</div><div>${latest.stocksMb.toFixed(1)} million barrels · ${escapeHtml(latest.period)}</div>
+          ${prior ? `<div>Weekly change: ${(latest.stocksMb-prior.stocksMb).toFixed(1)} million barrels</div>` : ''}
+          ${chart}<div>Source: US EIA · other inventory series unavailable.</div></div>`, 'escaped public EIA observations'));
+        return;
+      }
       const resp = await fetch(toApiUrl('/api/economic/v1/get-oil-inventories'), { signal: createTimeoutSignal(15_000) });
       if (!resp.ok) { this.showError('Oil inventory data unavailable', () => void this.fetchData(), 300); return; }
       const data = (await resp.json()) as OilInventoriesData;

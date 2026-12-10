@@ -1,6 +1,7 @@
 // Inspect the installed Android WebView via its debug-only DevTools endpoint.
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
+import { classifyFinancePanel } from './finance-smoke-status.mjs';
 const pkg='org.wmcommunity.android.independent';
 const adb=(...args)=>execFileSync('adb',[...(process.env.ANDROID_SERIAL?['-s',process.env.ANDROID_SERIAL]:[]),...args],{encoding:'utf8',timeout:15000}).trim();
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -62,14 +63,14 @@ try{
       let result;
       for(let i=0;i<6;i++){
         await delay(2000);
-        result=await evaluate('(()=>{const p=document.querySelector('+selector+');return {deferred:!!p?.hasAttribute("data-deferred-panel"),text:p?.innerText?.slice(0,3000)||"",rows:p?.querySelectorAll("tr").length||0,charts:p?.querySelectorAll("svg,canvas").length||0}})()');
+        result=await evaluate('(()=>{const p=document.querySelector('+selector+');return {deferred:!!p?.hasAttribute("data-deferred-panel"),text:p?.querySelector(".panel-content")?.innerText?.slice(0,3000)||"",error:!!p?.querySelector(".panel-error"),rows:p?.querySelectorAll("tr").length||0,charts:p?.querySelectorAll("svg,canvas").length||0}})()');
         if(result&&!result.deferred&&result.text&&!/loading/i.test(result.text))break;
       }
-      const status=!result||result.deferred||!result.text?'NOT_READY':/unavailable|no data|failed to load|error loading|not available/i.test(result.text)?'REPORTED_ERROR':/loading|building baselines/i.test(result.text)?'PENDING':'REVIEW';
+      const status=classifyFinancePanel(result);
       console.log(JSON.stringify({panel,status,...result}));
     }catch(e){console.log(JSON.stringify({panel,status:'TEST_ERROR',error:String(e)}));}
   }
-  console.log('Panel inventory: REVIEW means visible content, not verified data. Missing panels may be disabled or on another tab.');
+  console.log('Panel inventory: REVIEW and PARTIAL_REVIEW require human evidence review; neither means verified data. Missing panels may be disabled or on another tab.');
 }finally{
   ws?.close();
   try{adb('forward','--remove','tcp:9223');}catch{}

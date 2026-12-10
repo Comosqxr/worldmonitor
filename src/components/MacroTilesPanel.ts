@@ -196,30 +196,40 @@ export class MacroTilesPanel extends Panel {
       ]).then(([hydratedMacro, hydratedCalendar]) => (
         normalizeHydratedChina(hydratedMacro, hydratedCalendar) ?? client.getChinaMacroSnapshot({})
       ));
-      const [fredResp, eurostatResp, chinaResp] = await Promise.allSettled([
+      const [fredResp, eurostatResp, chinaResp, blsResp, estrResp] = await Promise.allSettled([
         isAndroidIndependent() ? import('@/services/android-expanded-data').then(m => m.fetchAndroidFred('macro')) : client.getFredSeriesBatch({
           seriesIds: ['CPIAUCSL', 'UNRATE', 'GDP', 'FEDFUNDS', 'ESTR'],
           limit: 14,
         }),
         getEurostatCountryData(),
         china,
+        isAndroidIndependent() ? import('@/services/android-expanded-data').then(m => m.fetchAndroidBlsCpi()) : Promise.resolve(undefined),
+        isAndroidIndependent() ? import('@/services/android-expanded-data').then(m => m.fetchAndroidEstr()) : Promise.resolve(undefined),
       ]);
 
       const results = fredResp.status === 'fulfilled' ? (fredResp.value.results ?? {}) : {};
-      this._estrObs = results['ESTR']?.observations ?? [];
+      this._estrObs = estrResp.status === 'fulfilled' && estrResp.value ? estrResp.value.observations : results['ESTR']?.observations ?? [];
 
       if (eurostatResp.status === 'fulfilled' && !eurostatResp.value.unavailable) {
         this._eurostat = eurostatResp.value;
       }
       this._china = chinaResp.status === 'fulfilled' ? chinaResp.value : null;
 
-      const cpi = cpiYoY(results['CPIAUCSL']?.observations ?? []);
+      const fredCpi = cpiYoY(results['CPIAUCSL']?.observations ?? []);
+      // October 2025 was missing: never substitute a different month as the
+      // denominator. Show the latest comparable annual observation, dated.
+      const blsObservations = blsResp.status === 'fulfilled' && blsResp.value ? blsResp.value.observations : [];
+      let comparableBls = blsObservations;
+      while (comparableBls.length && cpiYoY(comparableBls).value === null) comparableBls = comparableBls.slice(0,-1);
+      const blsCpi = blsResp.status === 'fulfilled' && blsResp.value ? cpiYoY(comparableBls) : null;
+      const useBlsCpi = blsCpi !== null && blsCpi.value !== null;
+      const cpi = useBlsCpi ? blsCpi : fredCpi;
       const unrate = lastTwo(results['UNRATE']?.observations ?? []);
       const gdp = lastTwo(results['GDP']?.observations ?? []);
       const fed = lastTwo(results['FEDFUNDS']?.observations ?? []);
 
       this._usTiles = [
-        { id: 'cpi', label: 'Consumer price inflation (annual)', ...cpi, lowerIsBetter: true, format: pctFmt, deltaUnit: 'pp' },
+        { id: 'cpi', label: useBlsCpi ? (comparableBls.length < blsObservations.length ? 'Consumer price inflation (annual, BLS CPI-U NSA; last comparable month)' : 'Consumer price inflation (annual, BLS CPI-U NSA)') : 'Consumer price inflation (annual)', ...cpi, lowerIsBetter: true, format: pctFmt, deltaUnit: 'pp' },
         { id: 'unrate', label: 'Unemployment', ...unrate, lowerIsBetter: true, format: pctFmt, deltaUnit: 'pp' },
         { id: 'gdp', label: 'Economic output (billions)', ...gdp, lowerIsBetter: false, format: gdpFmt, deltaUnit: 'billions' },
         { id: 'fed', label: 'Fed Funds Rate', ...fed, lowerIsBetter: false, neutral: true, format: pctFmt, deltaUnit: 'pp' },

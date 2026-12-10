@@ -58,11 +58,16 @@ export const ANDROID_COMMODITY_QUOTES = [
 export const ANDROID_SECTOR_QUOTES = sectorConfig.sectors.map(s => publicQuote(s.symbol, s.name));
 export const PREDICTION_URL = 'https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=50&order=volume24hr&ascending=false';
 export const ECB_ESTR_URL = 'https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT?format=csvdata&lastNObservations=36';
+export const BLS_CALENDAR_URL = 'https://www.bls.gov/schedule/news_release/bls.ics';
+export const BIG_MAC_DATA_URL = 'https://raw.githubusercontent.com/TheEconomist/big-mac-data/master/output-data/big-mac-full-index.csv';
+export const EIA_CRUDE_STOCKS_URL = 'https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W';
+export const BLS_CPI_URL = 'https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0';
+export const CRYPTO_FEAR_GREED_URL = 'https://api.alternative.me/fng/?limit=2';
 export const STABLECOIN_URL = 'https://stablecoins.llama.fi/stablecoins?includePrices=true';
 export const FRED_STRESS_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=STLFSI4';
 export const FRED_CURVE_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1MO,DGS3MO,DGS6MO,DGS1,DGS2,DGS5,DGS10,DGS30&cosd=2024-01-01';
 export const FRED_MACRO_URLS = ['CPIAUCSL','GDP','UNRATE','FEDFUNDS','VIXCLS','BAMLH0A0HYM2','ICSA','MORTGAGE30US','T10Y2Y','M2SL','DGS10','WALCL','STLFSI4','CP0000EZ19M086NEST','ESTR','LRHUTTTTEZM156S','CLVMNACSCAB1GQEA19'].map(id => 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id);
-const directUrls = new Set([ECB_ESTR_URL,STABLECOIN_URL,FRED_STRESS_URL,PREDICTION_URL,FRED_CURVE_URL,...FRED_MACRO_URLS,...ANDROID_SECTOR_QUOTES.map(s => s.url),USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
+const directUrls = new Set([BLS_CALENDAR_URL,BIG_MAC_DATA_URL,EIA_CRUDE_STOCKS_URL,BLS_CPI_URL,CRYPTO_FEAR_GREED_URL,ECB_ESTR_URL,STABLECOIN_URL,FRED_STRESS_URL,PREDICTION_URL,FRED_CURVE_URL,...FRED_MACRO_URLS,...ANDROID_SECTOR_QUOTES.map(s => s.url),USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
   ...COINBASE_PRODUCTS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url),...ANDROID_MARKET_QUOTES.map(p=>p.url),...ANDROID_COMMODITY_QUOTES.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
 
 export function isDirectSourceUrl(url: string): boolean {
@@ -108,8 +113,8 @@ async function fetchText(url: string, refresh=false): Promise<string> {
   try {
     const rss = rssUrls.has(url);
     const accept = rss || url===ECB_FX_URL ? 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1'
-      : (url===ECB_ESTR_URL || url.startsWith('https://fred.stlouisfed.org/graph/fredgraph.csv?')) ? 'text/csv, */*;q=0.1'
-      : url === NWS_URL ? 'application/geo+json' : 'application/json';
+      : (url===BIG_MAC_DATA_URL || url===ECB_ESTR_URL || url.startsWith('https://fred.stlouisfed.org/graph/fredgraph.csv?')) ? 'text/csv, */*;q=0.1'
+      : url===BLS_CALENDAR_URL ? 'text/calendar, */*;q=0.1' : url===EIA_CRUDE_STOCKS_URL ? 'text/html' : url === NWS_URL ? 'application/geo+json' : 'application/json';
     const cap = typeof window === 'undefined' ? undefined : (window as unknown as {Capacitor?:NativeBridge}).Capacitor;
     let response: Response;
     if (isAndroidIndependent()) {

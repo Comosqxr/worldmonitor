@@ -101,6 +101,14 @@ try{
       await delay(2000);
     }
     assert.equal(status,'complete','Manual refresh did not finish');
+    // Revisit every panel; a hidden or just-mounted panel is not settled evidence.
+    for (const category of expected) {
+      await evaluate(`(()=>{const p=document.querySelector('[data-android-news-category="'+${JSON.stringify(category)}+'"]');p?.scrollIntoView({block:'center',behavior:'auto'});return !!p})()`);
+      for(let i=0;i<10;i++){
+        if(await evaluate(`!!document.querySelector('[data-android-news-category="'+${JSON.stringify(category)}+'"] .item[data-news-id]:not(.item-render-error)')`))break;
+        await delay(500);
+      }
+    }
     const after=await evaluate("JSON.stringify(Array.from(document.querySelectorAll('[data-android-news-category]')).map(p=>({category:p.dataset.androidNewsCategory,fetchedAt:Number(p.dataset.androidNewsFetchedAt||0),status:p.dataset.androidNewsStatus,rendered:p.querySelectorAll('.item[data-news-id]:not(.item-render-error)').length})))").then(JSON.parse);
     console.log(JSON.stringify({refresh:after}));
     for(const category of expected){
