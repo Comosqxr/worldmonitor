@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import { fetchAndroidCot } from '@/services/android-expanded-data';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl, rpcFetch } from '@/services/rpc-client';
 import { MarketServiceClient } from '@/services/generated-rpc-clients';
@@ -80,6 +82,12 @@ export class CotPositioningPanel extends Panel {
   public async fetchData(): Promise<boolean> {
     this.showLoading();
     try {
+      if (isAndroidIndependent()) {
+        const rows = await fetchAndroidCot();
+        this._hasData = true;
+        this.render(rows, '', true);
+        return true;
+      }
       const client = getMarketClient();
       const resp = await client.getCotPositioning({});
       if (resp.unavailable || !resp.instruments || resp.instruments.length === 0) {
@@ -95,11 +103,11 @@ export class CotPositioningPanel extends Panel {
     }
   }
 
-  private render(instruments: CotInstrumentData[], reportDate: string): void {
-    const rows = instruments.map(renderInstrument).join('');
+  private render(instruments: CotInstrumentData[], reportDate: string, independent = false): void {
+    const rows = instruments.map(item => renderInstrument(item) + (independent ? `<div style="color:var(--text-dim);font-size:var(--fs-xs)">Report: ${escapeHtml(item.reportDate)}</div>` : '')).join('');
     const hasSmallTraderData = instruments.some((item) => item.smallTraderAvailable);
     const smallTraderCaveat = hasSmallTraderData
-      ? 'Small traders use the CFTC non-reportable residual category. This seed stores the latest weekly snapshot, not historical releases, so a retail trend line is not shown.'
+      ? 'Small traders use the CFTC non-reportable residual category. This panel shows the latest weekly snapshot, not historical releases, so a retail trend line is not shown.'
       : 'Small-trader positioning is unavailable until the next CFTC seed refresh. No retail trend line is shown.';
     const dateFooter = reportDate
       ? `<div style="font-size:calc(var(--fs-2xs) * var(--wm-panel-effective-scale, 1));color:var(--text-dim);margin-top:8px;text-align:right">Report date: ${escapeHtml(reportDate)}</div>`
@@ -107,6 +115,7 @@ export class CotPositioningPanel extends Panel {
     const html = `
       <div style="padding:10px 0">
         ${rows}
+        ${independent ? `<div style="color:var(--text-dim)">CFTC public combined futures and options, weekly snapshot — ${instruments.length}/9 tracked contracts.</div>` : ''}
         <div style="margin-top:8px;padding:7px 8px;border:1px solid var(--overlay-medium);border-radius:var(--radius-sm);color:var(--text-dim);font-size:calc(var(--fs-xs) * var(--wm-panel-effective-scale, 1));line-height:1.4">${escapeHtml(smallTraderCaveat)}</div>
         ${dateFooter}
       </div>`;

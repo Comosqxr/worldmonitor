@@ -57,3 +57,12 @@ it('converts EIA thousand barrels to million barrels and preserves the date',()=
   const html="Ending Stocks excluding SPR of Crude Oil (Thousand Barrels)<tr><td class='B6'>&nbsp;&nbsp;2026-Dec</td><td class='B5'>12/04&nbsp;</td><td class='B3'>424,555&nbsp;&nbsp;&nbsp;</td></tr>";
   expect(parseAndroidCrudeStocks(html)).toEqual([{period:'2026-12-04',stocksMb:424.555}]);
 });
+
+it('validates weekly CFTC positioning without inventing missing categories', async () => {
+  const {parseAndroidCot}=await import('@/services/android-expanded-data');
+  const base={cftc_contract_market_code:'13874A',futonly_or_combined:'Combined',report_date_as_yyyy_mm_dd:'2026-12-01T00:00:00.000',asset_mgr_positions_long:'300',asset_mgr_positions_short:'100'};
+  const rows=parseAndroidCot([base,{...base,futonly_or_combined:'FutOnly',asset_mgr_positions_long:'999'}],null);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({code:'ES',reportDate:'2026-12-01',netPct:50,leveragedFundsAvailable:false,smallTraderAvailable:false});
+  expect(()=>parseAndroidCot([{...base,asset_mgr_positions_long:''}],null)).toThrow();
+});

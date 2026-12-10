@@ -2,7 +2,7 @@
 import type { CryptoData, MarketData } from '@/types';
 import type { FxEurSpotRow } from './economic/fx-rates';
 import type { SecurityAdvisory } from './security-advisories';
-import { BLS_CALENDAR_URL, BIG_MAC_DATA_URL, EIA_CRUDE_STOCKS_URL, BLS_CPI_URL, CRYPTO_FEAR_GREED_URL, ECB_ESTR_URL, STABLECOIN_URL, FRED_CURVE_URL, FRED_MACRO_URLS, ANDROID_SECTOR_QUOTES, ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
+import { CFTC_FINANCIAL_URL, CFTC_COMMODITY_URL, BLS_CALENDAR_URL, BIG_MAC_DATA_URL, EIA_CRUDE_STOCKS_URL, BLS_CPI_URL, CRYPTO_FEAR_GREED_URL, ECB_ESTR_URL, STABLECOIN_URL, FRED_CURVE_URL, FRED_MACRO_URLS, ANDROID_SECTOR_QUOTES, ANDROID_MARKET_QUOTES, ANDROID_COMMODITY_QUOTES, COINBASE_PRODUCTS, BOC_FX_URL, ECB_FX_URL, US_DEBT_URL, CISA_KEV_URL,
   WB_PUBLIC_INDICATORS, ANDROID_ADVISORY_FEEDS, getDirectSourceJson,
   getDirectSourceText, parseAndroidRss } from './android-direct-sources';
 
@@ -255,4 +255,40 @@ export function parseAndroidCrudeStocks(html:string) {
 }
 export async function fetchAndroidCrudeStocks() {
   return parseAndroidCrudeStocks(await getDirectSourceText(EIA_CRUDE_STOCKS_URL));
+}
+
+const COT_TARGETS = [
+  ['13874A','ES','S&P 500 E-Mini'], ['209742','NQ','Nasdaq 100 E-Mini'],
+  ['043602','ZN','10-Year T-Note'], ['042601','ZT','2-Year T-Note'],
+  ['099741','EC','Euro FX'], ['097741','JY','Japanese Yen'],
+  ['088691','GC','Gold'], ['084691','SI','Silver'], ['067651','CL','WTI crude'],
+] as const;
+
+export function parseAndroidCot(financial: unknown, commodities: unknown) {
+  const result = COT_TARGETS.flatMap(([contract,code,name],i) => {
+    const financialReport=i<6;
+    const source=financialReport?financial:commodities;
+    if(!Array.isArray(source)) return [];
+    for(const row of source.map(obj).filter(r=>r.cftc_contract_market_code===contract && r.futonly_or_combined==='Combined')
+      .sort((a,b)=>str(b.report_date_as_yyyy_mm_dd).localeCompare(str(a.report_date_as_yyyy_mm_dd)))) {
+      const reportDate=date(str(row.report_date_as_yyyy_mm_dd).slice(0,10));
+      const position=(key:string)=>{const v=num(row[key]);return v!==null&&v>=0&&Number.isInteger(v)?v:null;};
+      const long=position(financialReport?'asset_mgr_positions_long':'m_money_positions_long_all');
+      const short=position(financialReport?'asset_mgr_positions_short':'m_money_positions_short_all');
+      if(!reportDate||long===null||short===null||long+short===0) continue;
+      const ll=financialReport?position('lev_money_positions_long'):null, ls=financialReport?position('lev_money_positions_short'):null;
+      const sl=position('nonrept_positions_long_all'), ss=position('nonrept_positions_short_all');
+      return [{name,code,reportDate,assetManagerLong:String(long),assetManagerShort:String(short),
+        leveragedFundsLong:String(ll??0),leveragedFundsShort:String(ls??0),leveragedFundsAvailable:ll!==null&&ls!==null&&ll+ls>0,
+        reportType:financialReport?'financial':'disaggregated',smallTraderLong:String(sl??0),smallTraderShort:String(ss??0),
+        smallTraderAvailable:sl!==null&&ss!==null&&sl+ss>0,dealerLong:'',dealerShort:'',netPct:100*(long-short)/(long+short)}];
+    }
+    return [];
+  });
+  if(!result.length) throw Error('No valid CFTC positioning reports');
+  return result;
+}
+export async function fetchAndroidCot(){
+  const [f,c]=await Promise.allSettled([getDirectSourceJson(CFTC_FINANCIAL_URL),getDirectSourceJson(CFTC_COMMODITY_URL)]);
+  return parseAndroidCot(f.status==='fulfilled'?f.value:null,c.status==='fulfilled'?c.value:null);
 }
