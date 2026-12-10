@@ -4932,6 +4932,24 @@ export class DataLoaderManager implements AppModule {
 
   async loadFredData(): Promise<void> {
     const economicPanel = this.ctx.panels['economic'] as EconomicPanel;
+    if (isAndroidIndependent()) {
+      try {
+        const [{ fetchAndroidFred }, { toFredSeries }] = await Promise.all([
+          import('@/services/android-expanded-data'), import('@/services/economic/fred-series'),
+        ]);
+        const { results } = await fetchAndroidFred('macro');
+        const data = toFredSeries(Object.fromEntries(Object.entries(results).map(([id, series]) =>
+          [id, { seriesId: id, title: id, units: '', frequency: '', observations: series.observations }])));
+        if (!data.length) throw Error('Public FRED observations unavailable');
+        economicPanel?.update(data);
+        dataFreshness.recordUpdate('economic', data.length);
+        this.ctx.statusPanel?.updateApi('FRED', { status: 'ok' });
+      } catch {
+        economicPanel?.setFredError('Public FRED observations unavailable');
+        this.ctx.statusPanel?.updateApi('FRED', { status: 'error' });
+      }
+      return;
+    }
     const cbInfo = getCircuitBreakerCooldownInfo('FRED Batch');
     if (cbInfo.onCooldown) {
       economicPanel?.setFredRetrying(cbInfo.remainingSeconds);
@@ -5297,6 +5315,15 @@ export class DataLoaderManager implements AppModule {
   async loadSupplyChain(): Promise<void> {
     const scPanel = this.ctx.panels['supply-chain'] as SupplyChainPanel | undefined;
     if (!scPanel) return;
+    if (isAndroidIndependent()) {
+      try {
+        const {getTradeReport}=await import('@/services/android-market-repairs');
+        scPanel.updateIndependentTrade(await getTradeReport());
+      } catch {
+        scPanel.updateIndependentTrade(null);
+      }
+      return;
+    }
 
     try {
       const {
@@ -5429,6 +5456,11 @@ export class DataLoaderManager implements AppModule {
     try {
       const economicPanel = this.ctx.panels['economic'] as EconomicPanel | undefined;
       if (!economicPanel) return;
+      if (isAndroidIndependent()) {
+        const { getPublicStressReport } = await import('@/services/android-market-repairs');
+        economicPanel.updateIndependentStress(await getPublicStressReport());
+        return;
+      }
 
       const hydrated = getHydratedData('economicStress') as import('@/generated/client/worldmonitor/economic/v1/service_client').GetEconomicStressResponse | undefined;
       if (hydrated && !hydrated.unavailable && Number.isFinite(hydrated.compositeScore)) {
@@ -5826,6 +5858,10 @@ export class DataLoaderManager implements AppModule {
   }
 
   async loadSanctionsPressure(): Promise<void> {
+    if (isAndroidIndependent()) {
+      this.callPanel('sanctions-pressure', 'loadIndependentActions');
+      return;
+    }
     try {
       const { fetchSanctionsPressure } = await import('@/services/sanctions-pressure');
       const result = await fetchSanctionsPressure();

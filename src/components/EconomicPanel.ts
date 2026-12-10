@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import type { IndependentReport } from '@/services/android-market-repairs';
 import { Panel } from './Panel';
 import type { FredSeries, BisData } from '@/services/economic';
 import { BLS_METRO_IDS } from '@/services/economic';
@@ -520,7 +522,20 @@ export class EconomicPanel extends Panel {
     `;
   }
 
+  private independentStress: IndependentReport | null = null;
+
+  public updateIndependentStress(report: IndependentReport): void {
+    this.independentStress = report;
+    this.render();
+  }
+
   private renderStress(): string {
+    if (isAndroidIndependent()) {
+      const report = this.independentStress;
+      if (!report?.rows.length) return '<div class="economic-empty">Public stress observations unavailable</div>';
+      return '<p>'+escapeHtml(report.source)+'</p>'+report.rows.map(row=>'<div class="market-item">'+escapeHtml(row)+'</div>').join('')+
+        '<p>Partial coverage: '+escapeHtml(report.limitations)+'</p>';
+    }
     const d = this.stressData;
     if (!d || d.unavailable || !Number.isFinite(d.compositeScore)) {
       return `<div class="economic-empty">Stress index data unavailable</div>`;

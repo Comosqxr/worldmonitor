@@ -20,6 +20,19 @@ export class SanctionsPressurePanel extends Panel {
     this.showLoading(t('components.sanctionsPressure.loading'));
   }
 
+  public async loadIndependentActions(): Promise<void> {
+    try {
+      const {getOfacActions}=await import('@/services/android-market-repairs');
+      const items=await getOfacActions();
+      this.setCount(items.length);
+      this.setSafeContent(unsafeRawHtml('<p>US Treasury OFAC — recent actions</p>'+items.map(item=>
+        '<div class="market-item"><a href="'+escapeHtml(item.url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(item.date+' · '+item.title)+'</a></div>').join('')+
+        '<p>Partial coverage: announcements only, not the full sanctions registry, designation counts or global pressure assessment.</p>', 'escaped public OFAC actions'));
+    } catch (err) {
+      this.showError(err instanceof Error ? err.message : 'OFAC actions unavailable',()=>void this.loadIndependentActions());
+    }
+  }
+
   public setData(data: SanctionsPressureResult): void {
     this.data = data;
     this.setCount(data.totalCount);

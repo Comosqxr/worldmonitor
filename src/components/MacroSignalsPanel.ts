@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import { getMacroSignalReport, renderIndependentReport } from '@/services/android-market-repairs';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl, rpcFetch } from '@/services/rpc-client';
 import { escapeHtml, unsafeRawHtml } from '@/utils/sanitize';
@@ -140,6 +142,19 @@ export class MacroSignalsPanel extends Panel {
   }
 
   public async fetchData(): Promise<boolean> {
+    if (isAndroidIndependent()) {
+      this.showLoading();
+      try {
+        const report = await getMacroSignalReport();
+        if (!this.element?.isConnected) return false;
+        this.setSafeContent(renderIndependentReport(report));
+        return true;
+      } catch (err) {
+        if (this.element?.isConnected) this.showError(err instanceof Error ? err.message : 'Public source unavailable', () => void this.fetchData());
+        return false;
+      }
+    }
+
     const hydrated = getHydratedData('macroSignals') as GetMacroSignalsResponse | undefined;
     if (hydrated?.signals && hydrated.totalCount > 0) {
       this.data = mapProtoToData(hydrated);

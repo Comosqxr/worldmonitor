@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import { getLiquidityReport, renderIndependentReport } from '@/services/android-market-repairs';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl } from '@/services/rpc-client';
 import { MarketServiceClient } from '@/services/generated-rpc-clients';
@@ -53,6 +55,19 @@ export class LiquidityShiftsPanel extends Panel {
   }
 
   public async fetchData(): Promise<boolean> {
+    if (isAndroidIndependent()) {
+      this.showLoading();
+      try {
+        const report = await getLiquidityReport();
+        if (!this.element?.isConnected) return false;
+        this.setSafeContent(renderIndependentReport(report));
+        return true;
+      } catch (err) {
+        if (this.element?.isConnected) this.showError(err instanceof Error ? err.message : 'Public source unavailable', () => void this.fetchData());
+        return false;
+      }
+    }
+
     this.showLoading();
     try {
       const client = getMarketClient();

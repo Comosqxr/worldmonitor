@@ -66,3 +66,17 @@ it('validates weekly CFTC positioning without inventing missing categories', asy
   expect(rows[0]).toMatchObject({code:'ES',reportDate:'2026-12-01',netPct:50,leveragedFundsAvailable:false,smallTraderAvailable:false});
   expect(()=>parseAndroidCot([{...base,asset_mgr_positions_long:''}],null)).toThrow();
 });
+
+it('parses dated weekly retail fuel prices and excludes mismatched series', async () => {
+  const {parseEiaRetailFuel,renderIndependentReport}=await import('@/services/android-market-repairs');
+  const html="Regular All Formulations Retail Gasoline Prices (Dollars per Gallon)<tr><td class='B6'>&nbsp;&nbsp;2026-Dec</td><td class='B5'>12/07&nbsp;</td><td class='B3'>3.464&nbsp;</td></tr>";
+  expect(parseEiaRetailFuel(html,'gasoline')).toEqual({date:'2026-12-07',usdPerGallon:3.464});
+  expect(()=>parseEiaRetailFuel(html,'diesel')).toThrow();
+  expect(()=>renderIndependentReport({source:'x',rows:[],limitations:'none'})).toThrow();
+});
+
+it('extracts only dated official OFAC action links', async ()=>{
+  const {parseOfacActions}=await import('@/services/android-market-repairs');
+  expect(parseOfacActions('<div class="views-row"><a href="/recent-actions/20261209">New designations</a><a href="/recent-actions/sanctions-list-updates">Other</a></div>')).toEqual([{date:'2026-12-09',title:'New designations',url:'https://ofac.treasury.gov/recent-actions/20261209'}]);
+  expect(()=>parseOfacActions('<html>error</html>')).toThrow();
+});

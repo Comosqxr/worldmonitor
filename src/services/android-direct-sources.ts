@@ -62,6 +62,11 @@ export const CFTC_FINANCIAL_URL = "https://publicreporting.cftc.gov/resource/yw9
 export const CFTC_COMMODITY_URL = "https://publicreporting.cftc.gov/resource/rxbv-e226.json?$limit=30&$order=report_date_as_yyyy_mm_dd%20DESC&$where=futonly_or_combined%3D%27Combined%27%20AND%20cftc_contract_market_code%20IN%20%28%27088691%27%2C%27084691%27%2C%27067651%27%29";
 export const BLS_CALENDAR_URL = 'https://www.bls.gov/schedule/news_release/bls.ics';
 export const BIG_MAC_DATA_URL = 'https://raw.githubusercontent.com/TheEconomist/big-mac-data/master/output-data/big-mac-full-index.csv';
+export const OFAC_ACTIONS_URL = 'https://ofac.treasury.gov/recent-actions';
+export const WB_TRADE_URL = 'https://api.worldbank.org/v2/country/CHN;USA;CAN;DEU;IND;JPN/indicator/NE.TRD.GNFS.ZS?format=json&mrnev=1&per_page=100';
+export const EIA_GASOLINE_URL = 'https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMM_EPMR_PTE_NUS_DPG&f=W';
+export const EIA_DIESEL_URL = 'https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMD_EPD2D_PTE_NUS_DPG&f=W';
+export const GULF_GDP_URL = 'https://api.worldbank.org/v2/country/SAU;ARE;QAT;KWT;OMN;BHR/indicator/NY.GDP.MKTP.KD.ZG?format=json&mrnev=1&per_page=100';
 export const EIA_CRUDE_STOCKS_URL = 'https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W';
 export const BLS_CPI_URL = 'https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0';
 export const CRYPTO_FEAR_GREED_URL = 'https://api.alternative.me/fng/?limit=2';
@@ -69,7 +74,7 @@ export const STABLECOIN_URL = 'https://stablecoins.llama.fi/stablecoins?includeP
 export const FRED_STRESS_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=STLFSI4';
 export const FRED_CURVE_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1MO,DGS3MO,DGS6MO,DGS1,DGS2,DGS5,DGS10,DGS30&cosd=2024-01-01';
 export const FRED_MACRO_URLS = ['CPIAUCSL','GDP','UNRATE','FEDFUNDS','VIXCLS','BAMLH0A0HYM2','ICSA','MORTGAGE30US','T10Y2Y','M2SL','DGS10','WALCL','STLFSI4','CP0000EZ19M086NEST','ESTR','LRHUTTTTEZM156S','CLVMNACSCAB1GQEA19'].map(id => 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id);
-const directUrls = new Set([CFTC_FINANCIAL_URL,CFTC_COMMODITY_URL,BLS_CALENDAR_URL,BIG_MAC_DATA_URL,EIA_CRUDE_STOCKS_URL,BLS_CPI_URL,CRYPTO_FEAR_GREED_URL,ECB_ESTR_URL,STABLECOIN_URL,FRED_STRESS_URL,PREDICTION_URL,FRED_CURVE_URL,...FRED_MACRO_URLS,...ANDROID_SECTOR_QUOTES.map(s => s.url),USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
+const directUrls = new Set([OFAC_ACTIONS_URL,WB_TRADE_URL,EIA_GASOLINE_URL,EIA_DIESEL_URL,GULF_GDP_URL,CFTC_FINANCIAL_URL,CFTC_COMMODITY_URL,BLS_CALENDAR_URL,BIG_MAC_DATA_URL,EIA_CRUDE_STOCKS_URL,BLS_CPI_URL,CRYPTO_FEAR_GREED_URL,ECB_ESTR_URL,STABLECOIN_URL,FRED_STRESS_URL,PREDICTION_URL,FRED_CURVE_URL,...FRED_MACRO_URLS,...ANDROID_SECTOR_QUOTES.map(s => s.url),USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
   ...COINBASE_PRODUCTS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url),...ANDROID_MARKET_QUOTES.map(p=>p.url),...ANDROID_COMMODITY_QUOTES.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
 
 export function isDirectSourceUrl(url: string): boolean {
@@ -116,7 +121,7 @@ async function fetchText(url: string, refresh=false): Promise<string> {
     const rss = rssUrls.has(url);
     const accept = rss || url===ECB_FX_URL ? 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1'
       : (url===BIG_MAC_DATA_URL || url===ECB_ESTR_URL || url.startsWith('https://fred.stlouisfed.org/graph/fredgraph.csv?')) ? 'text/csv, */*;q=0.1'
-      : url===BLS_CALENDAR_URL ? 'text/calendar, */*;q=0.1' : url===EIA_CRUDE_STOCKS_URL ? 'text/html' : url === NWS_URL ? 'application/geo+json' : 'application/json';
+      : url===BLS_CALENDAR_URL ? 'text/calendar, */*;q=0.1' : [OFAC_ACTIONS_URL,EIA_CRUDE_STOCKS_URL,EIA_GASOLINE_URL,EIA_DIESEL_URL].includes(url) ? 'text/html' : url === NWS_URL ? 'application/geo+json' : 'application/json';
     const cap = typeof window === 'undefined' ? undefined : (window as unknown as {Capacitor?:NativeBridge}).Capacitor;
     let response: Response;
     if (isAndroidIndependent()) {

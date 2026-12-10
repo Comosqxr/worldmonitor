@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import type { IndependentReport } from '@/services/android-market-repairs';
 import { Panel } from './Panel';
 import type {
   GetShippingRatesResponse,
@@ -231,6 +233,12 @@ export class SupplyChainPanel extends Panel {
     super.destroy();
   }
 
+  private independentTrade: IndependentReport | null = null;
+  public updateIndependentTrade(report: IndependentReport | null): void {
+    this.independentTrade = report;
+    this.render();
+  }
+
   public updateShippingRates(data: GetShippingRatesResponse): void {
     this.shippingData = data;
     this.render();
@@ -334,6 +342,12 @@ export class SupplyChainPanel extends Panel {
       case 'stress': contentHtml = this.renderStress(); break;
     }
 
+    if (isAndroidIndependent() && !activeHasData) {
+      const report=this.independentTrade;
+      contentHtml = this.activeTab==='indicators' && report
+        ? '<p>'+escapeHtml(report.source)+'</p>'+report.rows.map(r=>'<div class="market-item">'+escapeHtml(r)+'</div>').join('')+'<p>Partial coverage: '+escapeHtml(report.limitations)+'</p>'
+        : '<p>Public data unavailable for this tab. No substitute measurement available.</p>';
+    }
     const html = unsafeRawHtml(`
       ${tabsHtml}
       ${unavailableBanner}

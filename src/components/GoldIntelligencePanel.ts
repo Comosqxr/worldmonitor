@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import { getGoldReport, renderIndependentReport } from '@/services/android-market-repairs';
 import { createTimeoutSignal } from '@/services/timeout-signal';
 import { Panel } from './Panel';
 import { t } from '@/services/i18n';
@@ -162,6 +164,19 @@ export class GoldIntelligencePanel extends Panel {
   }
 
   public async fetchData(): Promise<boolean> {
+    if (isAndroidIndependent()) {
+      this.showLoading();
+      try {
+        const report = await getGoldReport();
+        if (!this.element?.isConnected) return false;
+        this.setSafeContent(renderIndependentReport(report));
+        return true;
+      } catch (err) {
+        if (this.element?.isConnected) this.showError(err instanceof Error ? err.message : 'Public source unavailable', () => void this.fetchData());
+        return false;
+      }
+    }
+
     if (!this._hasData) this.showLoading();
     try {
       const url = toApiUrl('/api/market/v1/get-gold-intelligence');

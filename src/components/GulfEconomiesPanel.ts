@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import { getGulfReport, renderIndependentReport } from '@/services/android-market-repairs';
 import { Panel } from './Panel';
 import { createLazyClient, getRpcBaseUrl } from '@/services/rpc-client';
 import { proFreshRpcFetch } from '@/services/premium-fetch';
@@ -44,6 +46,19 @@ export class GulfEconomiesPanel extends Panel {
   }
 
   public async fetchData(): Promise<void> {
+    if (isAndroidIndependent()) {
+      this.showLoading();
+      try {
+        const report = await getGulfReport();
+        if (!this.element?.isConnected) return;
+        this.setSafeContent(renderIndependentReport(report));
+        return;
+      } catch (err) {
+        if (this.element?.isConnected) this.showError(err instanceof Error ? err.message : 'Public source unavailable', () => void this.fetchData());
+        return;
+      }
+    }
+
     try {
       const hydrated = getHydratedData('gulfQuotes') as ListGulfQuotesResponse | undefined;
       if (hydrated?.quotes?.length) {

@@ -1,3 +1,5 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
+import { getFuelReport, renderIndependentReport } from '@/services/android-market-repairs';
 import { Panel } from './Panel';
 import { getLocale, t } from '@/services/i18n';
 import { escapeHtml, unsafeRawHtml } from '@/utils/sanitize';
@@ -36,6 +38,19 @@ export class FuelPricesPanel extends Panel {
   }
 
   public async fetchData(): Promise<void> {
+    if (isAndroidIndependent()) {
+      this.showLoading();
+      try {
+        const report = await getFuelReport();
+        if (!this.element?.isConnected) return;
+        this.setSafeContent(renderIndependentReport(report));
+        return;
+      } catch (err) {
+        if (this.element?.isConnected) this.showError(err instanceof Error ? err.message : 'Public source unavailable', () => void this.fetchData());
+        return;
+      }
+    }
+
     try {
       const hydrated = (await ensureHydrated('fuelPrices')) as ListFuelPricesResponse | undefined;
       if (hydrated?.countries?.length) {
