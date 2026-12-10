@@ -1,3 +1,4 @@
+import { selectFinanceTab, readFinanceTab } from './finance-smoke-tabs.mjs';
 // Inspect the installed Android WebView via its debug-only DevTools endpoint.
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -55,7 +56,11 @@ try{
   const ids=['markets','crypto','fx','heatmap','macro-signals','fear-greed','aaii-sentiment','market-breadth','news-market-correlation','yield-curve','earnings-calendar','material-events','economic-calendar','cot-positioning','liquidity-shifts','positioning-247','gold-intelligence','etf-flows','stablecoins','polymarket','hormuz-tracker','oil-inventories','fuel-prices','storage-facility-map','energy-disruptions','energy-risk-overview','pipeline-status','energy-crisis','fuel-shortages','macro-tiles','supply-chain','bigmac','gulf-economies','economic','china-corridors','national-debt','sanctions-pressure','china-activity-nowcast','fsi','energy-complex'];
   console.log('Open Markets & Finance on the connected device or emulator before continuing. Waiting 15 seconds.');
   await delay(15000);
-  for(const panel of ids){
+  const requestedTabs = { 'yield-curve': 'rates', 'macro-tiles': 'eu', economic: 'stress', 'supply-chain': 'indicators' };
+  const panels = process.argv.includes('--targeted') ? ['material-events', ...Object.keys(requestedTabs)] : ids;
+  const runTabAction = (action, panel, tab) => evaluate(
+    '(' + action.toString() + ')(' + JSON.stringify(panel) + ',' + JSON.stringify(tab) + ')');
+  for(const panel of panels){
     try{
       const selector=JSON.stringify('[data-panel="'+panel+'"]');
       const found=await evaluate('(()=>{const p=document.querySelector('+selector+');if(p)p.scrollIntoView({block:"center",behavior:"auto"});return !!p})()');
@@ -68,6 +73,26 @@ try{
       }
       const status=classifyFinancePanel(result);
       console.log(JSON.stringify({panel,status,...result}));
+      const tab = requestedTabs[panel];
+      if (!tab) continue;
+      const selection = await runTabAction(selectFinanceTab, panel, tab);
+      try {
+        if (!selection?.found) {
+          console.log(JSON.stringify({ panel, tab, status: 'TAB_MISSING' }));
+          continue;
+        }
+        let reading;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await delay(2000);
+          reading = await runTabAction(readFinanceTab, panel, tab);
+          if (reading?.text && !/loading|computing/i.test(reading.text)) break;
+        }
+        console.log(JSON.stringify({ panel, tab, status: classifyFinancePanel(reading), ...reading }));
+      } finally {
+        if (selection?.original && selection.original !== tab) {
+          await runTabAction(selectFinanceTab, panel, selection.original);
+        }
+      }
     }catch(e){console.log(JSON.stringify({panel,status:'TEST_ERROR',error:String(e)}));}
   }
   console.log('Panel inventory: REVIEW and PARTIAL_REVIEW require human evidence review; neither means verified data. Missing panels may be disabled or on another tab.');

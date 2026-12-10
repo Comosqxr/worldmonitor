@@ -154,3 +154,18 @@ describe('renderMaterialEvent', () => {
     assert.ok(!html.includes('"onmouseover="'), 'a seeded quote must not close the href attribute');
   });
 });
+
+it('uses SEC filing dates and accession links for the selected issuer only', async () => {
+  const { parseSecFilings } = await import('@/services/android-sec-filings');
+  const cik = '0000320193';
+  const payload = { cik, name: 'Apple', filings: { recent: {
+    form: ['10-Q','8-K','8-K/A','8-K'], filingDate: Array(4).fill('2026-11-09'),
+    accessionNumber: ['', '0001140361-26-042798','0001140361-26-042799','bad'],
+    items: ['', '8.01,9.01','',''],
+  } } };
+  const rows = parseSecFilings(payload, cik);
+  assert.deepEqual(rows.map(r => r.form), ['8-K','8-K/A']);
+  assert.equal(rows[0]?.url, 'https://www.sec.gov/Archives/edgar/data/320193/000114036126042798/0001140361-26-042798-index.htm');
+  assert.deepEqual(rows[0]?.items, ['8.01','9.01']);
+  assert.throws(() => parseSecFilings(payload, '0000789019'));
+});

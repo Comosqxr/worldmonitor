@@ -74,7 +74,13 @@ export const STABLECOIN_URL = 'https://stablecoins.llama.fi/stablecoins?includeP
 export const FRED_STRESS_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=STLFSI4';
 export const FRED_CURVE_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1MO,DGS3MO,DGS6MO,DGS1,DGS2,DGS5,DGS10,DGS30&cosd=2024-01-01';
 export const FRED_MACRO_URLS = ['CPIAUCSL','GDP','UNRATE','FEDFUNDS','VIXCLS','BAMLH0A0HYM2','ICSA','MORTGAGE30US','T10Y2Y','M2SL','DGS10','WALCL','STLFSI4','CP0000EZ19M086NEST','ESTR','LRHUTTTTEZM156S','CLVMNACSCAB1GQEA19'].map(id => 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id);
-const directUrls = new Set([OFAC_ACTIONS_URL,WB_TRADE_URL,EIA_GASOLINE_URL,EIA_DIESEL_URL,GULF_GDP_URL,CFTC_FINANCIAL_URL,CFTC_COMMODITY_URL,BLS_CALENDAR_URL,BIG_MAC_DATA_URL,EIA_CRUDE_STOCKS_URL,BLS_CPI_URL,CRYPTO_FEAR_GREED_URL,ECB_ESTR_URL,STABLECOIN_URL,FRED_STRESS_URL,PREDICTION_URL,FRED_CURVE_URL,...FRED_MACRO_URLS,...ANDROID_SECTOR_QUOTES.map(s => s.url),USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
+export const SEC_FILERS = [
+  { name: 'Apple', cik: '0000320193' },
+  { name: 'Microsoft', cik: '0000789019' },
+  { name: 'NVIDIA', cik: '0001045810' },
+].map(filer => ({ ...filer, url: 'https://data.sec.gov/submissions/CIK' + filer.cik + '.json' }));
+
+const directUrls = new Set([...SEC_FILERS.map(filer => filer.url),OFAC_ACTIONS_URL,WB_TRADE_URL,EIA_GASOLINE_URL,EIA_DIESEL_URL,GULF_GDP_URL,CFTC_FINANCIAL_URL,CFTC_COMMODITY_URL,BLS_CALENDAR_URL,BIG_MAC_DATA_URL,EIA_CRUDE_STOCKS_URL,BLS_CPI_URL,CRYPTO_FEAR_GREED_URL,ECB_ESTR_URL,STABLECOIN_URL,FRED_STRESS_URL,PREDICTION_URL,FRED_CURVE_URL,...FRED_MACRO_URLS,...ANDROID_SECTOR_QUOTES.map(s => s.url),USGS_URL,NWS_URL,EONET_URL,BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,
   ...COINBASE_PRODUCTS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url),...ANDROID_MARKET_QUOTES.map(p=>p.url),...ANDROID_COMMODITY_QUOTES.map(p=>p.url),...WB_PUBLIC_INDICATORS.map(p=>p.url),...rssUrls]);
 
 export function isDirectSourceUrl(url: string): boolean {
@@ -164,7 +170,7 @@ export async function getDirectSourceText(url: string, options:{refresh?:boolean
   // refresh a successful feed inside the one-minute publisher cooldown.
   if(cached?.pending)return cached.promise;
   if(cached&&cached.expires>now&&(!options.refresh||cached.failed||now-cached.fetchedAt<MANUAL_MIN_AGE_MS))return cached.promise;
-  const ttl=([BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,...WB_PUBLIC_INDICATORS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url)].includes(url)?60:5)*60_000;
+  const ttl=([...SEC_FILERS.map(filer => filer.url),BOC_FX_URL,ECB_FX_URL,US_DEBT_URL,CISA_KEV_URL,...WB_PUBLIC_INDICATORS.map(p=>p.url),...ANDROID_PRICE_HISTORY.map(p=>p.url)].includes(url)?60:5)*60_000;
   const entry:CacheEntry={expires:now+ttl,startedAt:now,fetchedAt:0,pending:true,failed:false,promise:fetchText(url,!!options.refresh)};
   cache.set(url,entry);
   void entry.promise.then(()=>{

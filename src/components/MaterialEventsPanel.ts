@@ -1,3 +1,4 @@
+import { isAndroidIndependent } from '@/config/android-news-feeds';
 import type {
   MaterialEvent,
   MaterialEventItem,
@@ -107,7 +108,7 @@ export class MaterialEventsPanel extends Panel {
       id: 'material-events',
       title: 'SEC Material Events',
       showCount: false,
-      infoTooltip: 'Recent SEC 8-K material-event filings across all filers — item codes flag what happened (e.g. 5.02 executive departures, 2.02 results, 1.01 material agreements). Links open the filing index on sec.gov.',
+      infoTooltip: isAndroidIndependent() ? 'Recent SEC EDGAR filings for Apple, Microsoft and NVIDIA.' : 'Recent SEC 8-K material-event filings across all filers — item codes flag what happened (e.g. 5.02 executive departures, 2.02 results, 1.01 material agreements). Links open the filing index on sec.gov.',
     });
   }
 
@@ -124,6 +125,19 @@ export class MaterialEventsPanel extends Panel {
     // the last good list — a failed one would leave the panel on the spinner.
     if (!this._hasData) this.showLoading();
     try {
+      if (isAndroidIndependent()) {
+        const { fetchSecWatchlist } = await import('@/services/android-sec-filings');
+        const { rows, missing } = await fetchSecWatchlist();
+        const coverage = 'SEC EDGAR · Apple, Microsoft and NVIDIA' +
+          (missing.length ? ' · Unavailable: ' + missing.join(', ') : '');
+        const filings = rows.slice(0, EVENT_LIMIT).map(row =>
+          `<div class="market-item"><div><a href="${escapeHtml(row.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.company)} · ${escapeHtml(row.form)}</a>
+            <div class="market-symbol">${escapeHtml(row.filingDate)} ${row.items.length ? '· Items ' + escapeHtml(row.items.join(', ')) : ''}</div></div></div>`);
+        this.setSafeContent(unsafeRawHtml('<p>' + escapeHtml(coverage) + '</p>' +
+          (filings.join('') || '<p>No recent 8-K filings in the available submissions.</p>'), 'escaped SEC filings with fixed archive origin'));
+        this._hasData = true;
+        return true;
+      }
       const client = getIntelligenceClient();
       const resp = await client.listMaterialEvents({ itemCode: '', limit: EVENT_LIMIT });
 
